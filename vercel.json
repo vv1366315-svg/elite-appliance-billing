@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "name": "elite-appliance-service",
+  "cleanUrls": true,
+  "outputDirectory": "public",
+  "framework": null
+}

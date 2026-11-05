@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Elite Appliance Service - Billing & Invoicing</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/print.css" media="print">
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+</head>
+<body>
+
+  <!-- Top Application Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-section">
+        <img src="/assets/logo.png" alt="Elite Appliance Service Logo" class="brand-logo-img" id="header-logo">
+        <div class="brand-title-group">
+          <h1>Elite Appliance Service</h1>
+          <p>Professional Billing System • Bangalore</p>
+        </div>
+      </div>
+      <nav class="nav-tabs">
+        <button class="nav-btn active" data-view="dashboard-view" id="nav-dashboard">
+          <span>📊</span> Dashboard
+        </button>
+        <button class="nav-btn" data-view="create-view" id="nav-create">
+          <span>➕</span> New Invoice
+        </button>
+        <button class="nav-btn" data-view="history-view" id="nav-history">
+          <span>📋</span> Invoices History
+        </button>
+        <button class="nav-btn" data-view="settings-view" id="nav-settings">
+          <span>⚙️</span> Company Profile
+        </button>
+        <button class="nav-btn" style="color: #1e40af; background: #e0f2fe; border: 1px solid #bae6fd;" onclick="app.showPhoneAccessModal()">
+          <span>📱</span> Open on Phone
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Workspace Content -->
+  <main class="main-content">
+
+    <!-- 1. DASHBOARD VIEW -->
+    <section id="dashboard-view" class="view-section active">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Business Overview</h2>
+          <p class="section-subtitle">Real-time summary of non-GST invoices, payments & outstanding balances</p>
+        </div>
+        <button class="btn btn-primary" onclick="app.showCreateInvoice()">
+          <span>➕</span> Create New Invoice
+        </button>
+      </div>
+
+      <!-- Metrics Cards -->
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-icon-box blue">📑</div>
+          <div class="metric-data">
+            <h4>Total Invoices</h4>
+            <div class="metric-value" id="metric-total-invoices">0</div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-icon-box green">💰</div>
+          <div class="metric-data">
+            <h4>Total Revenue</h4>
+            <div class="metric-value" id="metric-total-revenue">₹ 0.00</div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-icon-box purple">💳</div>
+          <div class="metric-data">
+            <h4>Amount Received</h4>
+            <div class="metric-value" id="metric-total-received">₹ 0.00</div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-icon-box amber">⏳</div>
+          <div class="metric-data">
+            <h4>Balance Due</h4>
+            <div class="metric-value" id="metric-total-balance">₹ 0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Invoices Card -->
+      <div class="card">
+        <div class="section-header" style="margin-bottom: 14px;">
+          <h3 style="font-size: 1.15rem; font-weight: 700;">Recent Invoices</h3>
+          <button class="btn btn-secondary btn-sm" onclick="app.switchTab('history-view')">View All</button>
+        </div>
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Invoice #</th>
+                <th>Date</th>
+                <th>Customer Name</th>
+                <th>Phone</th>
+                <th style="text-align: right;">Grand Total</th>
+                <th style="text-align: right;">Received</th>
+                <th style="text-align: right;">Balance Due</th>
+                <th>Status</th>
+                <th style="text-align: center;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-recent-tbody">
+              <tr>
+                <td colspan="9" style="text-align: center; color: #64748b; padding: 24px;">No invoices created yet. Click "Create New Invoice" to start!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- 2. CREATE / EDIT INVOICE VIEW -->
+    <section id="create-view" class="view-section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title" id="form-heading-title">Generate Invoice</h2>
+          <p class="section-subtitle">Create non-GST professional invoice with manual item entries</p>
+        </div>
+        <div class="btn-group">
+          <span class="notice-pill">🛡️ Regular Non-GST Invoice</span>
+          <button type="button" class="btn btn-secondary" onclick="app.resetForm()">Reset Form</button>
+        </div>
+      </div>
+
+      <form id="invoice-form" onsubmit="app.handleSaveInvoice(event)">
+        <input type="hidden" id="editing-invoice-id" value="">
+
+        <!-- Invoice Details & Customer Info Grid -->
+        <div class="card">
+          <h3 class="card-step-title">
+            <span class="step-num">1</span> Customer &amp; Invoice Details
+          </h3>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="inv-number">Invoice Number <span class="required">*</span></label>
+              <input type="text" id="inv-number" class="form-control" required placeholder="EAS-2026-0001">
+            </div>
+            <div class="form-group">
+              <label for="inv-date">Invoice Date <span class="required">*</span></label>
+              <input type="date" id="inv-date" class="form-control" required>
+            </div>
+            <div class="form-group">
+              <label for="inv-due-date">Due Date (Optional)</label>
+              <input type="date" id="inv-due-date" class="form-control">
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="cust-name">Customer Name <span class="required">*</span></label>
+              <input type="text" id="cust-name" class="form-control" placeholder="e.g. Anand Sharma" required>
+            </div>
+            <div class="form-group">
+              <label for="cust-phone">Phone Number <span class="required">*</span></label>
+              <input type="tel" id="cust-phone" class="form-control" placeholder="e.g. 9845012345" required>
+            </div>
+            <div class="form-group">
+              <label for="cust-email">Email Address (Optional)</label>
+              <input type="email" id="cust-email" class="form-control" placeholder="e.g. anand@example.com">
+            </div>
+            <div class="form-group col-span-2">
+              <label for="cust-address">Customer Address</label>
+              <textarea id="cust-address" class="form-control" rows="2" placeholder="e.g. Flat 302, Green Glen Layout, Bellandur, Bangalore"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Invoice Item Table (Manual Entry Only) -->
+        <div class="card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h3 class="card-step-title" style="margin-bottom: 2px;">
+                <span class="step-num">2</span> Service &amp; Part Items (Manual Entry Only)
+              </h3>
+              <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">
+                Enter descriptions, quantities, and rates manually. Row amounts and totals update automatically.
+              </p>
+            </div>
+            <button type="button" class="btn-add-row" onclick="app.addItemRow()">
+              <span>➕</span> Add Item Row
+            </button>
+          </div>
+
+          <div class="items-table-wrapper">
+            <table class="items-table" id="items-table">
+              <thead>
+                <tr>
+                  <th class="col-sl">Sl No</th>
+                  <th class="col-desc">Item Name / Description <span class="required">*</span></th>
+                  <th class="col-qty">Quantity <span class="required">*</span></th>
+                  <th class="col-price">Price Per Unit (₹) <span class="required">*</span></th>
+                  <th class="col-amount">Amount (₹)</th>
+                  <th class="col-action">Action</th>
+                </tr>
+              </thead>
+              <tbody id="items-tbody">
+                <!-- Dynamically populated rows start here -->
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display: flex; justify-content: flex-start;">
+            <button type="button" class="btn-add-row" onclick="app.addItemRow()">
+              <span>➕</span> Add Another Item Row
+            </button>
+          </div>
+
+          <!-- Calculation Summary Grid -->
+          <div class="calculation-summary-container">
+            <div class="words-and-notes">
+              <div class="amount-in-words-box">
+                <h5>Amount in Words (INR)</h5>
+                <div class="amount-in-words-text" id="live-amount-words">Rupees Zero Only</div>
+              </div>
+
+              <div class="form-group">
+                <label for="inv-notes">Service Notes / Warranty Terms</label>
+                <textarea id="inv-notes" class="form-control" rows="3" placeholder="e.g. 30 days warranty on replaced spare parts. Thank you for choosing Elite Appliance Service!"></textarea>
+              </div>
+            </div>
+
+            <!-- Totals & Balances -->
+            <div class="totals-breakdown">
+              <div class="total-row">
+                <span class="label">Subtotal:</span>
+                <span class="value" id="calc-subtotal">₹ 0.00</span>
+              </div>
+              <div class="total-row">
+                <span class="label">Discount (Optional ₹):</span>
+                <input type="number" id="calc-discount" class="form-control table-input text-right" style="width: 140px;" min="0" step="0.01" value="0.00" oninput="app.recalculateAll()">
+              </div>
+              <div class="total-row grand-total">
+                <span class="label">Grand Total:</span>
+                <span class="value" id="calc-grand-total">₹ 0.00</span>
+              </div>
+              <div class="total-row">
+                <span class="label">Amount Received (₹):</span>
+                <input type="number" id="calc-amount-received" class="form-control table-input text-right" style="width: 140px;" min="0" step="0.01" value="0.00" oninput="app.recalculateAll()">
+              </div>
+              <div class="total-row balance-due">
+                <span class="label">Balance Due:</span>
+                <span class="value" id="calc-balance-due">₹ 0.00</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Form Submission Actions -->
+        <div style="display: flex; justify-content: flex-end; gap: 14px; margin-top: 10px;">
+          <button type="button" class="btn btn-secondary" onclick="app.switchTab('history-view')">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="btn-save-invoice">
+            <span>💾</span> Save &amp; Generate Invoice
+          </button>
+        </div>
+      </form>
+    </section>
+
+
+    <!-- 3. INVOICES HISTORY VIEW -->
+    <section id="history-view" class="view-section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Invoice Records</h2>
+          <p class="section-subtitle">Search, view, print, and manage all saved invoices</p>
+        </div>
+        <button class="btn btn-primary" onclick="app.showCreateInvoice()">
+          <span>➕</span> New Invoice
+        </button>
+      </div>
+
+      <!-- Search and Filter Bar -->
+      <div class="search-filter-bar">
+        <div class="search-input-group">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-invoices-input" class="form-control" placeholder="Search by customer name, phone, invoice #, or status..." oninput="app.filterInvoices()">
+        </div>
+        <button class="btn btn-secondary" onclick="app.loadInvoices()">Refresh</button>
+      </div>
+
+      <!-- Data Table -->
+      <div class="card" style="padding: 0; overflow: hidden;">
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Invoice #</th>
+                <th>Date</th>
+                <th>Customer Name</th>
+                <th>Phone</th>
+                <th style="text-align: right;">Grand Total</th>
+                <th style="text-align: right;">Received</th>
+                <th style="text-align: right;">Balance Due</th>
+                <th>Status</th>
+                <th style="text-align: center; width: 180px;">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="invoices-list-tbody">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- 4. COMPANY PROFILE & SETTINGS VIEW -->
+    <section id="settings-view" class="view-section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Company Profile &amp; Banking</h2>
+          <p class="section-subtitle">Verify Elite Appliance Service details, payment QR configuration &amp; logo</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <form id="settings-form" onsubmit="app.handleSaveSettings(event)">
+          <div style="display: flex; gap: 24px; align-items: flex-start; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--border-color); flex-wrap: wrap;">
+            <!-- Official Company Logo Card -->
+            <div style="text-align: center; border: 1px dashed #cbd5e1; padding: 14px; border-radius: var(--radius-sm); background: #f8fafc; min-width: 200px;">
+              <img src="/assets/logo.png" alt="Company Logo" id="settings-logo-preview" style="max-height: 70px; max-width: 190px; object-fit: contain; display: block; margin: 0 auto 12px;">
+              <label for="logo-file-input" class="btn btn-secondary btn-sm" style="cursor: pointer; display: inline-flex;">
+                <span>📁</span> Change Logo
+              </label>
+              <input type="file" id="logo-file-input" accept="image/*" style="display: none;" onchange="app.handleLogoUpload(event)">
+              <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">Official Elite Appliance Logo</p>
+            </div>
+
+            <!-- Official Payment QR Code Card -->
+            <div style="text-align: center; border: 1px dashed #cbd5e1; padding: 14px; border-radius: var(--radius-sm); background: #f8fafc; min-width: 180px;">
+              <img src="/assets/payment_qr.jpg" alt="Payment QR Code" id="settings-qr-preview" style="max-height: 80px; max-width: 80px; object-fit: contain; display: block; margin: 0 auto 10px; border-radius: 4px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">
+              <label for="qr-file-input" class="btn btn-secondary btn-sm" style="cursor: pointer; display: inline-flex;">
+                <span>📷</span> Change QR
+              </label>
+              <input type="file" id="qr-file-input" accept="image/*" style="display: none;" onchange="app.handleQrUpload(event)">
+              <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">UPI: vv1366315@oksbi</p>
+            </div>
+
+            <div style="flex: 1; min-width: 260px;">
+              <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--primary-dark); margin-bottom: 4px;">Elite Appliance Service</h3>
+              <p style="font-size: 0.85rem; color: var(--text-muted);">
+                #31, 6th Cross, 8th Main, K.N. Extension, Bangalore - 560022.<br>
+                Phone: 9986492155 • Email: eliteapplianceservice06@gmail.com
+              </p>
+              <div style="margin-top: 10px;">
+                <span class="notice-pill">Non-GST Business Configuration Active</span>
+              </div>
+            </div>
+          </div>
+
+          <h4 style="font-size: 0.95rem; font-weight: 700; margin-bottom: 14px; color: var(--text-dark);">Bank &amp; Instant UPI QR Details</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="setting-bank-name">Bank Name</label>
+              <input type="text" id="setting-bank-name" class="form-control" value="State Bank of India">
+            </div>
+            <div class="form-group">
+              <label for="setting-account-name">Account Name (Beneficiary)</label>
+              <input type="text" id="setting-account-name" class="form-control" value="Vaishnavi V">
+            </div>
+            <div class="form-group">
+              <label for="setting-account-no">Account Number</label>
+              <input type="text" id="setting-account-no" class="form-control" value="40928172910">
+            </div>
+            <div class="form-group">
+              <label for="setting-ifsc">IFSC Code</label>
+              <input type="text" id="setting-ifsc" class="form-control" value="SBIN0001234">
+            </div>
+            <div class="form-group">
+              <label for="setting-upi">UPI ID (for Payment QR)</label>
+              <input type="text" id="setting-upi" class="form-control" value="vv1366315@oksbi">
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
+            <button type="submit" class="btn btn-primary">
+              <span>💾</span> Save Settings
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+  </main>
+
+
+  <!-- 5. INVOICE PREVIEW / PRINT MODAL -->
+  <div class="modal-backdrop" id="invoice-modal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 id="modal-invoice-title">Invoice Preview</h3>
+        <div class="btn-group">
+          <button type="button" class="btn btn-primary" onclick="app.printCurrentInvoice()">
+            <span>🖨️</span> Print / Save as PDF
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="app.closeModal()">✕</button>
+        </div>
+      </div>
+
+      <div class="modal-body" id="modal-body-content">
+        <!-- Rendered Printable Invoice Sheet -->
+        <div class="invoice-sheet" id="printable-invoice">
+          
+          <!-- Top Header: Company Details (Left) & Logo + Title (Right) -->
+          <div class="invoice-top-header">
+            <div class="company-details-block">
+              <h2 id="inv-preview-company-name">Elite Appliance Service</h2>
+              <div class="address-lines" id="inv-preview-company-address">#31, 6th Cross, 8th Main,
+K.N. Extension,
+Bangalore - 560022.</div>
+              <div class="contact-line">
+                <span>Phone:</span> <strong id="inv-preview-company-phone">9986492155</strong>
+              </div>
+              <div class="contact-line">
+                <span>Email:</span> <strong id="inv-preview-company-email">eliteapplianceservice06@gmail.com</strong>
+              </div>
+              <span class="non-gst-badge">Regular Non-GST Invoice</span>
+            </div>
+
+            <div class="logo-and-title-block">
+              <img src="/assets/logo.png" alt="Elite Appliance Service" class="invoice-preview-logo" id="inv-preview-logo">
+              <div class="blue-invoice-title">INVOICE</div>
+            </div>
+          </div>
+
+          <!-- Customer Meta & Invoice Details Section -->
+          <div class="invoice-meta-section">
+            <div class="bill-to-box">
+              <h4>Billed To</h4>
+              <div class="cust-name" id="inv-preview-cust-name">Customer Name</div>
+              <div class="cust-info" id="inv-preview-cust-details">
+                Phone: -<br>
+                Address: -
+              </div>
+            </div>
+
+            <div class="invoice-details-box">
+              <div class="meta-item">
+                <span class="meta-label">Invoice No:</span>
+                <span class="meta-val" id="inv-preview-no">EAS-2026-0001</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Date:</span>
+                <span class="meta-val" id="inv-preview-date">05/11/2026</span>
+              </div>
+              <div class="meta-item" id="inv-preview-due-container" style="display: none;">
+                <span class="meta-label">Due Date:</span>
+                <span class="meta-val" id="inv-preview-due">05/11/2026</span>
+              </div>
+              <div class="meta-item">
+                <span class="meta-label">Status:</span>
+                <span class="meta-val" id="inv-preview-status-badge"><span class="badge badge-unpaid">Unpaid</span></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Blue Header Items Table -->
+          <table class="invoice-items-table">
+            <thead>
+              <tr>
+                <th class="col-sl">Sl No</th>
+                <th class="col-desc">Item Description</th>
+                <th class="col-qty">Qty</th>
+                <th class="col-price">Rate (₹)</th>
+                <th class="col-amount">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="inv-preview-items-tbody">
+              <!-- Rendered invoice items -->
+            </tbody>
+          </table>
+
+          <!-- Totals and Amount in Words -->
+          <div class="invoice-bottom-grid">
+            <div class="invoice-words-box">
+              <h5>Amount in Words</h5>
+              <p id="inv-preview-words">Rupees Zero Only</p>
+              
+              <div id="inv-preview-notes-container" style="margin-top: 10px; display: none;">
+                <h5 style="margin-top: 6px;">Notes / Terms:</h5>
+                <p id="inv-preview-notes" style="font-weight: 500; font-style: normal; font-size: 0.8rem; color: #475569;"></p>
+              </div>
+            </div>
+
+            <div class="invoice-totals-box">
+              <div class="inv-total-row">
+                <span>Subtotal:</span>
+                <strong id="inv-preview-subtotal">₹ 0.00</strong>
+              </div>
+              <div class="inv-total-row" id="inv-preview-discount-row" style="display: none;">
+                <span>Discount:</span>
+                <strong id="inv-preview-discount">- ₹ 0.00</strong>
+              </div>
+              <div class="inv-total-row grand">
+                <span>Grand Total:</span>
+                <strong id="inv-preview-grand-total">₹ 0.00</strong>
+              </div>
+              <div class="inv-total-row">
+                <span>Amount Received:</span>
+                <strong id="inv-preview-received">₹ 0.00</strong>
+              </div>
+              <div class="inv-total-row balance">
+                <span>Balance Due:</span>
+                <strong id="inv-preview-balance">₹ 0.00</strong>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Section: Payment QR Code (Enlarged) & Blank Authorised Signatory -->
+          <div class="invoice-footer-grid">
+            <div class="bank-and-qr-block">
+              <div class="qr-code-holder" id="inv-preview-qr-holder" title="Scan with any UPI App">
+                <img src="/assets/payment_qr.jpg" alt="UPI Payment QR Code" id="inv-preview-qr-img" class="payment-qr-img">
+              </div>
+              <div class="bank-info-lines">
+                <div class="bank-header-badge">
+                  <span>💳 Instant UPI Payment</span>
+                </div>
+                <div class="bank-meta-row" style="margin-top: 8px;">
+                  <span class="bank-lbl">UPI ID:</span>
+                  <strong class="bank-val upi-highlight" id="inv-preview-upi">vv1366315@oksbi</strong>
+                </div>
+                <p style="font-size: 0.825rem; color: #475569; margin-top: 8px; line-height: 1.45;">
+                  Scan the QR code using Google Pay, PhonePe, Paytm, or any UPI app to complete instant payment.
+                </p>
+                <div class="accepted-apps-pill" style="margin-top: 10px;">
+                  <span>✓ Supported: Google Pay • PhonePe • Paytm • BHIM</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Blank Authorised Signatory Section (No signatures generated/handwritten) -->
+            <div class="signatory-box">
+              <div class="comp-sig-title">For Elite Appliance Service</div>
+              <div class="sig-blank-area"></div>
+              <div class="sig-line"></div>
+              <div class="sig-label">Authorised Signatory</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="app.closeModal()">Close</button>
+        <button type="button" class="btn btn-primary" onclick="app.printCurrentInvoice()">
+          <span>🖨️</span> Print / Save as PDF
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. PHONE ACCESS MODAL -->
+  <div class="modal-backdrop" id="phone-access-modal">
+    <div class="modal-container" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 style="display: flex; align-items: center; gap: 8px;">
+          <span>📱</span> Access on Your Mobile Phone
+        </h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="app.closePhoneAccessModal()">✕</button>
+      </div>
+      <div class="modal-body" style="background: #ffffff; padding: 24px; text-align: center;">
+        <p style="font-size: 0.9rem; color: #475569; margin-bottom: 16px;">
+          Connect your phone to the same Wi-Fi / Hotspot as your computer, then scan this QR code with your phone's camera:
+        </p>
+
+        <!-- Dynamic QR code that opens the app URL on phone -->
+        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 16px; display: inline-block; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.06); margin-bottom: 16px;">
+          <div id="phone-qr-target" style="width: 180px; height: 180px; margin: 0 auto; display: flex; align-items: center; justify-content: center;"></div>
+        </div>
+
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px; margin-bottom: 16px;">
+          <span style="font-size: 0.775rem; text-transform: uppercase; color: #1e40af; font-weight: 800; display: block; margin-bottom: 4px;">Direct Phone Browser URL</span>
+          <a id="phone-url-link" href="http://10.157.253.220:3000" target="_blank" style="font-size: 1.05rem; font-weight: 800; color: #1e40af; text-decoration: underline; font-family: monospace;">
+            http://10.157.253.220:3000
+          </a>
+        </div>
+
+        <div style="text-align: left; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; font-size: 0.825rem; color: #334155; line-height: 1.5;">
+          <strong>Quick Tips for Personal Mobile Use:</strong>
+          <ol style="margin-left: 18px; margin-top: 6px;">
+            <li>Ensure your computer and phone are connected to the same Wi-Fi / Hotspot.</li>
+            <li>In Chrome or Safari on your phone, tap <strong>"Add to Home Screen"</strong> to use it full-screen just like a mobile app!</li>
+            <li>All your billing records stay safely stored on your computer.</li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="app.closePhoneAccessModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-notification" class="toast">Action completed</div>
+
+  <!-- Scripts -->
+  <script src="/js/num2words.js"></script>
+  <script src="/js/qrcode.min.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

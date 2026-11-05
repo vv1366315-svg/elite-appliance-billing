@@ -1,0 +1,19 @@
+{
+  "name": "elite-appliance-billing",
+  "version": "1.0.0",
+  "description": "Elite Appliance Service - Professional Non-GST Billing and Invoicing Application",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/api.test.js"
+  },
+  "keywords": [
+    "billing",
+    "invoicing",
+    "non-gst",
+    "elite-appliance-service",
+    "pdf"
+  ],
+  "author": "Elite Appliance Service",
+  "license": "ISC"
+}
