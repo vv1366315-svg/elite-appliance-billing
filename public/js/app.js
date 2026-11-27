@@ -297,27 +297,36 @@ const app = {
     const tr = document.createElement('tr');
     tr.className = 'item-row';
     tr.innerHTML = `
-      <td class="sl-number">${serial}</td>
-      <td>
+      <td class="sl-number" data-label="Sl No">
+        <span class="desktop-sl">${serial}</span>
+        <span class="mobile-item-badge">Item #${serial}</span>
+      </td>
+      <td class="cell-desc" data-label="Item Description">
+        <label class="mobile-field-label">Item Name / Description <span class="required">*</span></label>
         <input type="text" class="table-input item-desc-input" 
                placeholder="Enter item name or service description" 
                value="${data.item_name ? this.escapeHtml(data.item_name) : ''}" 
                required>
       </td>
-      <td>
+      <td class="cell-qty" data-label="Quantity">
+        <label class="mobile-field-label">Quantity <span class="required">*</span></label>
         <input type="number" class="table-input text-right item-qty-input" 
                placeholder="0" step="any" min="0" 
                value="${data.quantity !== undefined ? data.quantity : ''}" 
                oninput="app.calculateRowAmount(this)" required>
       </td>
-      <td>
+      <td class="cell-price" data-label="Price Per Unit">
+        <label class="mobile-field-label">Price Per Unit (₹) <span class="required">*</span></label>
         <input type="number" class="table-input text-right item-price-input" 
                placeholder="0.00" step="0.01" min="0" 
                value="${data.price_per_unit !== undefined ? data.price_per_unit : ''}" 
                oninput="app.calculateRowAmount(this)" required>
       </td>
-      <td class="cell-amount item-row-amount">₹ 0.00</td>
-      <td style="text-align: center;">
+      <td class="cell-amount" data-label="Amount">
+        <label class="mobile-field-label">Row Total:</label>
+        <span class="item-row-amount">₹ 0.00</span>
+      </td>
+      <td class="cell-action" style="text-align: center;" data-label="Action">
         <button type="button" class="btn-remove-row" title="Remove item" onclick="app.removeItemRow(this)">✕</button>
       </td>
     `;
@@ -356,8 +365,15 @@ const app = {
     const tbody = document.getElementById('items-tbody');
     const rows = tbody.querySelectorAll('tr');
     rows.forEach((r, idx) => {
-      const slCell = r.querySelector('.sl-number');
-      if (slCell) slCell.textContent = idx + 1;
+      const serial = idx + 1;
+      const desktopSl = r.querySelector('.desktop-sl');
+      const mobileBadge = r.querySelector('.mobile-item-badge');
+      if (desktopSl) desktopSl.textContent = serial;
+      if (mobileBadge) mobileBadge.textContent = `Item #${serial}`;
+      if (!desktopSl && !mobileBadge) {
+        const slCell = r.querySelector('.sl-number');
+        if (slCell) slCell.textContent = serial;
+      }
     });
   },
 

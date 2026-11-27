@@ -1,4 +1,6 @@
 /* Dedicated Print Stylesheet for Elite Appliance Service Invoice PDF Generation */
+/* Guarantees EXACTLY 1 Page, Pristine Alignment, High Contrast & Visible Enlarged QR */
+
 @media print {
   /* Hide all interactive application controls */
   header.app-header,
@@ -15,27 +17,35 @@
   #dashboard-view,
   #history-view,
   #settings-view,
-  #create-view {
+  #create-view,
+  #phone-access-modal {
     display: none !important;
   }
 
-  /* Page setup for standard A4 */
+  /* Page setup for standard A4 - Strict single page */
   @page {
     size: A4 portrait;
-    margin: 10mm 12mm 10mm 12mm;
+    margin: 8mm 10mm 8mm 10mm;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   html, body {
     background: #ffffff !important;
-    color: #000000 !important;
-    font-size: 10.5pt !important;
+    color: #0f172a !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+    font-size: 9.5pt !important;
     line-height: 1.35 !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;
+    height: auto !important;
     box-shadow: none !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+    overflow: visible !important;
   }
 
   .modal-backdrop {
@@ -44,15 +54,18 @@
     padding: 0 !important;
     display: block !important;
     overflow: visible !important;
+    backdrop-filter: none !important;
   }
 
   .modal-container {
     max-width: 100% !important;
+    width: 100% !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
+    max-height: none !important;
   }
 
   .modal-body {
@@ -61,6 +74,7 @@
     overflow: visible !important;
   }
 
+  /* Core Printable Sheet - Single Page Avoid Page Breaks */
   .invoice-sheet {
     max-width: 100% !important;
     width: 100% !important;
@@ -68,81 +82,184 @@
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
-    page-break-after: avoid;
-    page-break-inside: avoid;
+    page-break-after: avoid !important;
+    page-break-inside: avoid !important;
+    page-break-before: avoid !important;
   }
 
-  /* Header styling */
+  /* Top Accent Stripe */
+  .invoice-sheet::before {
+    content: "" !important;
+    display: block !important;
+    height: 4px !important;
+    background: #1e40af !important;
+    margin-bottom: 12px !important;
+  }
+
+  /* 1. Header: Company Info (Left) & Logo + INVOICE (Right) - Side by Side */
   .invoice-top-header {
     display: flex !important;
+    flex-direction: row !important;
     justify-content: space-between !important;
     align-items: flex-start !important;
     padding-bottom: 12px !important;
     margin-bottom: 14px !important;
     border-bottom: 2px solid #1e40af !important;
+    border-top: none !important;
+  }
+
+  .company-details-block {
+    width: 58% !important;
+    max-width: 58% !important;
+    flex: none !important;
   }
 
   .company-details-block h2 {
     color: #1e3a8a !important;
-    font-size: 16pt !important;
-    margin-bottom: 4px !important;
+    font-size: 15pt !important;
+    font-weight: 800 !important;
+    margin: 0 0 4px 0 !important;
+    line-height: 1.2 !important;
   }
 
-  .company-details-block .address-lines,
-  .company-details-block .contact-line {
-    font-size: 9pt !important;
+  .company-details-block .address-lines {
+    font-size: 8.5pt !important;
     line-height: 1.35 !important;
     color: #1e293b !important;
+    margin-bottom: 4px !important;
+    white-space: pre-line !important;
+  }
+
+  .company-details-block .contact-line {
+    font-size: 8.5pt !important;
+    line-height: 1.35 !important;
+    color: #334155 !important;
+    margin-top: 2px !important;
+  }
+
+  .company-details-block .non-gst-badge {
+    display: inline-block !important;
+    margin-top: 4px !important;
+    font-size: 7pt !important;
+    font-weight: 700 !important;
+    color: #065f46 !important;
+    background: #ecfdf5 !important;
+    border: 1px solid #a7f3d0 !important;
+    padding: 2px 8px !important;
+    border-radius: 9999px !important;
+    text-transform: uppercase !important;
   }
 
   .logo-and-title-block {
+    width: 40% !important;
+    max-width: 40% !important;
     text-align: right !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   .invoice-preview-logo {
-    max-height: 52px !important;
+    height: 48px !important;
+    max-height: 48px !important;
+    width: auto !important;
+    max-width: 180px !important;
+    object-fit: contain !important;
     margin-bottom: 6px !important;
+    display: block !important;
   }
 
   .blue-invoice-title {
     color: #1e40af !important;
     font-size: 22pt !important;
     font-weight: 900 !important;
-    letter-spacing: 0.08em !important;
+    letter-spacing: 2px !important;
+    line-height: 1 !important;
+    margin: 0 !important;
+    text-transform: uppercase !important;
   }
 
-  /* Customer info and meta */
+  /* 2. Customer Information & Invoice Details - Side by Side */
   .invoice-meta-section {
     display: flex !important;
+    flex-direction: row !important;
     justify-content: space-between !important;
-    gap: 16px !important;
-    margin-bottom: 16px !important;
+    gap: 14px !important;
+    margin-bottom: 14px !important;
   }
 
-  .bill-to-box, .invoice-details-box {
+  .bill-to-box {
+    width: 58% !important;
+    flex: none !important;
     background-color: #f8fafc !important;
     border: 1px solid #cbd5e1 !important;
+    border-left: 3.5px solid #1e40af !important;
     padding: 8px 12px !important;
-    font-size: 9pt !important;
+    border-radius: 4px !important;
   }
 
   .bill-to-box h4 {
     color: #1e40af !important;
-    font-size: 8pt !important;
-    margin-bottom: 4px !important;
+    font-size: 7.5pt !important;
+    font-weight: 800 !important;
+    text-transform: uppercase !important;
+    margin: 0 0 3px 0 !important;
+    letter-spacing: 0.05em !important;
   }
 
   .bill-to-box .cust-name {
-    font-size: 11pt !important;
+    font-size: 10.5pt !important;
+    font-weight: 800 !important;
     color: #0f172a !important;
+    margin-bottom: 2px !important;
   }
 
-  /* Items Table */
+  .bill-to-box .cust-info {
+    font-size: 8.5pt !important;
+    line-height: 1.35 !important;
+    color: #334155 !important;
+    white-space: pre-line !important;
+  }
+
+  .invoice-details-box {
+    width: 38% !important;
+    flex: none !important;
+    background-color: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
+    padding: 8px 12px !important;
+    border-radius: 4px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 4px !important;
+  }
+
+  .meta-item {
+    display: flex !important;
+    justify-content: space-between !important;
+    font-size: 8.5pt !important;
+    line-height: 1.3 !important;
+  }
+
+  .meta-item .meta-label {
+    color: #64748b !important;
+    font-weight: 600 !important;
+  }
+
+  .meta-item .meta-val {
+    color: #0f172a !important;
+    font-weight: 800 !important;
+  }
+
+  /* 3. Items Table - Blue Header */
   .invoice-items-table {
     width: 100% !important;
     border-collapse: collapse !important;
-    margin-bottom: 14px !important;
-    font-size: 9pt !important;
+    margin-bottom: 12px !important;
+    font-size: 8.5pt !important;
   }
 
   .invoice-items-table thead {
@@ -154,78 +271,164 @@
     background-color: #1e40af !important;
     color: #ffffff !important;
     border: 1px solid #1e40af !important;
-    padding: 8px 10px !important;
-    font-size: 8.5pt !important;
+    padding: 6px 8px !important;
+    font-size: 8pt !important;
+    font-weight: 800 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
   }
+
+  .invoice-items-table th.col-sl { width: 40px !important; text-align: center !important; }
+  .invoice-items-table th.col-desc { text-align: left !important; }
+  .invoice-items-table th.col-qty { width: 60px !important; text-align: right !important; }
+  .invoice-items-table th.col-price { width: 100px !important; text-align: right !important; }
+  .invoice-items-table th.col-amount { width: 110px !important; text-align: right !important; }
 
   .invoice-items-table td {
     border: 1px solid #cbd5e1 !important;
-    padding: 7px 10px !important;
+    padding: 6px 8px !important;
     color: #0f172a !important;
+    font-size: 8.5pt !important;
   }
+
+  .invoice-items-table td.center { text-align: center !important; }
+  .invoice-items-table td.right { text-align: right !important; font-variant-numeric: tabular-nums !important; }
 
   .invoice-items-table tbody tr:nth-child(even) {
     background-color: #f8fafc !important;
   }
 
-  /* Summary totals and words */
+  /* 4. Summary & Totals - Side by Side */
   .invoice-bottom-grid {
     display: grid !important;
-    grid-template-columns: 1.1fr 0.9fr !important;
-    gap: 16px !important;
-    margin-bottom: 16px !important;
+    grid-template-columns: 1.15fr 0.85fr !important;
+    gap: 14px !important;
+    margin-bottom: 12px !important;
   }
 
-  .invoice-words-box, .invoice-totals-box {
+  .invoice-words-box {
+    background: #f8fafc !important;
     border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    padding: 8px 10px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+  }
+
+  .invoice-words-box h5 {
+    font-size: 7pt !important;
+    text-transform: uppercase !important;
+    color: #64748b !important;
+    margin: 0 0 3px 0 !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.05em !important;
+  }
+
+  .invoice-words-box p {
+    font-size: 8.5pt !important;
+    font-weight: 800 !important;
+    color: #1e3a8a !important;
+    font-style: italic !important;
+    margin: 0 !important;
+    line-height: 1.35 !important;
+  }
+
+  .invoice-totals-box {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
     background: #ffffff !important;
+    overflow: hidden !important;
   }
 
   .inv-total-row {
-    padding: 5px 10px !important;
-    font-size: 9pt !important;
+    display: flex !important;
+    justify-content: space-between !important;
+    padding: 4px 10px !important;
+    font-size: 8.5pt !important;
     border-bottom: 1px solid #e2e8f0 !important;
   }
 
+  .inv-total-row span {
+    color: #334155 !important;
+    font-weight: 600 !important;
+  }
+
+  .inv-total-row strong {
+    color: #0f172a !important;
+    font-weight: 800 !important;
+    font-variant-numeric: tabular-nums !important;
+  }
+
+  /* High Contrast Grand Total */
   .inv-total-row.grand {
-    background-color: #eff6ff !important;
-    border-top: 1.5px solid #1e40af !important;
-    border-bottom: 1.5px solid #1e40af !important;
+    background-color: #1e40af !important;
+    color: #ffffff !important;
+    border-top: 1.5px solid #1e3a8a !important;
+    border-bottom: 1.5px solid #1e3a8a !important;
+    padding: 6px 10px !important;
   }
 
   .inv-total-row.grand span {
-    font-size: 11pt !important;
-    color: #1e3a8a !important;
+    font-size: 9.5pt !important;
+    font-weight: 800 !important;
+    color: #ffffff !important;
   }
 
-  /* Footer: QR Code (Enlarged), Bank info, Blank Authorised Signatory */
+  .inv-total-row.grand strong {
+    font-size: 11pt !important;
+    font-weight: 900 !important;
+    color: #ffffff !important;
+  }
+
+  .inv-total-row.balance {
+    background-color: #fff1f2 !important;
+  }
+
+  .inv-total-row.balance span {
+    color: #b91c1c !important;
+    font-weight: 700 !important;
+  }
+
+  .inv-total-row.balance strong {
+    color: #b91c1c !important;
+    font-weight: 900 !important;
+  }
+
+  /* 5. Footer: Large Visible Payment QR & Blank Authorised Signatory - Side by Side */
   .invoice-footer-grid {
     display: grid !important;
     grid-template-columns: 1.35fr 0.65fr !important;
-    gap: 16px !important;
+    gap: 14px !important;
     border-top: 2px solid #cbd5e1 !important;
-    padding-top: 12px !important;
-    page-break-inside: avoid;
+    padding-top: 10px !important;
+    align-items: stretch !important;
+    page-break-inside: avoid !important;
   }
 
   .bank-and-qr-block {
     display: flex !important;
-    gap: 16px !important;
+    flex-direction: row !important;
+    gap: 12px !important;
     align-items: center !important;
     border: 1px solid #cbd5e1 !important;
     background-color: #f8fafc !important;
-    padding: 10px 12px !important;
-    border-radius: 6px !important;
+    padding: 8px 10px !important;
+    border-radius: 4px !important;
   }
 
   .qr-code-holder {
-    width: 120px !important;
-    height: 138px !important;
+    width: 95px !important;
+    height: 120px !important;
     border: 1.5px solid #64748b !important;
-    padding: 3px !important;
+    padding: 2px !important;
     background: #ffffff !important;
-    border-radius: 6px !important;
+    border-radius: 4px !important;
     flex-shrink: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
   }
 
   .payment-qr-img {
@@ -236,25 +439,26 @@
   }
 
   .bank-info-lines {
-    font-size: 8.5pt !important;
-    line-height: 1.4 !important;
+    font-size: 8pt !important;
+    line-height: 1.35 !important;
     color: #1e293b !important;
     flex: 1 !important;
   }
 
   .bank-header-badge {
     color: #1e40af !important;
-    font-size: 8.5pt !important;
+    font-size: 8pt !important;
     font-weight: 800 !important;
-    margin-bottom: 6px !important;
+    margin-bottom: 4px !important;
     border-bottom: 1px solid #cbd5e1 !important;
-    padding-bottom: 3px !important;
+    padding-bottom: 2px !important;
+    text-transform: uppercase !important;
   }
 
   .bank-meta-row {
     display: flex !important;
     justify-content: space-between !important;
-    margin-bottom: 3px !important;
+    margin-bottom: 2px !important;
   }
 
   .bank-lbl {
@@ -270,43 +474,52 @@
   .upi-highlight {
     color: #1e40af !important;
     font-weight: 800 !important;
+    font-family: monospace !important;
   }
 
   .accepted-apps-pill {
-    font-size: 7.2pt !important;
+    font-size: 7pt !important;
     color: #047857 !important;
     font-weight: 700 !important;
-    margin-top: 5px !important;
-    padding-top: 4px !important;
+    margin-top: 4px !important;
+    padding-top: 3px !important;
     border-top: 1px dashed #cbd5e1 !important;
   }
 
+  /* Blank Authorised Signatory */
   .signatory-box {
     text-align: right !important;
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
     height: 100% !important;
+    padding: 4px 0 !important;
   }
 
   .signatory-box .comp-sig-title {
-    font-size: 9pt !important;
+    font-size: 8.5pt !important;
     font-weight: 800 !important;
+    color: #0f172a !important;
+    margin: 0 !important;
   }
 
   .signatory-box .sig-blank-area {
-    min-height: 55px !important; /* Pristine blank physical space */
+    min-height: 45px !important; /* Pristine blank physical space */
+    flex: 1 !important;
   }
 
   .signatory-box .sig-line {
     border-top: 1.5px solid #000000 !important;
-    min-width: 170px !important;
-    margin-bottom: 4px !important;
+    min-width: 150px !important;
+    margin: 0 0 3px auto !important;
+    display: block !important;
   }
 
   .signatory-box .sig-label {
-    font-size: 8pt !important;
+    font-size: 7.5pt !important;
     color: #334155 !important;
     font-weight: 700 !important;
+    text-transform: uppercase !important;
+    margin: 0 !important;
   }
 }

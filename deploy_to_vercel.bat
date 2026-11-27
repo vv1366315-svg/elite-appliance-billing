@@ -6,14 +6,19 @@ echo ===================================================================
 echo     DEPLOY ELITE APPLIANCE SERVICE TO VERCEL (FREE CLOUD LINK)
 echo ===================================================================
 echo.
-echo   This will generate your permanent link like:
-echo   https://elite-appliance-service.vercel.app
-echo.
-echo   If this is your first time, it will prompt you to log in to Vercel
-echo   using your Google, GitHub, or Email account (free).
+echo   Step 1: If not logged in yet, we will log you in to Vercel (free).
+echo   Step 2: We will deploy directly to your production URL.
 echo.
 echo ===================================================================
 echo.
-npx vercel --prod
+echo Logging in to Vercel...
+call npx vercel login
+echo.
+echo Deploying to production...
+call npx vercel --prod
+echo.
+echo ===================================================================
+echo   Deployment complete! Copy the link above to use on any device.
+echo ===================================================================
 echo.
 pause
