@@ -34,7 +34,8 @@ function initSchema() {
       ifsc_code TEXT NOT NULL,
       upi_id TEXT NOT NULL,
       logo_url TEXT NOT NULL,
-      qr_url TEXT NOT NULL DEFAULT '/assets/payment_qr.jpg'
+      qr_url TEXT NOT NULL DEFAULT '/assets/payment_qr.jpg',
+      signature_url TEXT NOT NULL DEFAULT '/assets/signature.png'
     );
   `);
 
@@ -55,7 +56,7 @@ function initSchema() {
       grand_total REAL NOT NULL DEFAULT 0.0,
       amount_received REAL NOT NULL DEFAULT 0.0,
       balance_due REAL NOT NULL DEFAULT 0.0,
-      status TEXT NOT NULL DEFAULT 'Unpaid',
+      status TEXT NOT NULL DEFAULT 'UNPAID',
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
@@ -75,21 +76,32 @@ function initSchema() {
     );
   `);
 
-  // Ensure qr_url column exists if table was already created
+  // Safe schema migrations for existing databases (preserves all existing records)
   try {
     db.exec(`ALTER TABLE company_settings ADD COLUMN qr_url TEXT NOT NULL DEFAULT '/assets/payment_qr.jpg';`);
   } catch (e) {
     // Column already exists
   }
 
-  // Populate default company settings if not already present or update with uploaded assets
+  try {
+    db.exec(`ALTER TABLE company_settings ADD COLUMN signature_url TEXT NOT NULL DEFAULT '/assets/signature.png';`);
+  } catch (e) {
+    // Column already exists
+  }
+
+  // Normalize legacy status strings safely without altering amounts or other invoice fields
+  db.exec(`UPDATE invoices SET status = 'PAID' WHERE UPPER(TRIM(status)) = 'PAID';`);
+  db.exec(`UPDATE invoices SET status = 'UNPAID' WHERE UPPER(TRIM(status)) = 'UNPAID';`);
+  db.exec(`UPDATE invoices SET status = 'PARTIALLY PAID' WHERE UPPER(TRIM(status)) IN ('PARTIAL', 'PARTIALLY PAID');`);
+
+  // Populate default company settings if not already present
   const checkSettings = db.prepare('SELECT COUNT(*) as count FROM company_settings WHERE id = 1');
   const result = checkSettings.get();
   if (!result || result.count === 0) {
     const insertSettings = db.prepare(`
       INSERT INTO company_settings (
         id, company_name, address, phone, email,
-        bank_name, account_name, account_number, ifsc_code, upi_id, logo_url, qr_url
+        bank_name, account_name, account_number, ifsc_code, upi_id, logo_url, qr_url, signature_url
       ) VALUES (
         1,
         'Elite Appliance Service',
@@ -102,21 +114,21 @@ function initSchema() {
         'SBIN0001234',
         'vv1366315@oksbi',
         '/assets/logo.png',
-        '/assets/payment_qr.jpg'
+        '/assets/payment_qr.jpg',
+        '/assets/signature.png'
       )
     `);
     insertSettings.run();
   } else {
-    // Update existing row with official uploaded logo and QR code
-    const updateLogoQr = db.prepare(`
+    // Ensure signature_url, logo_url, and qr_url are populated if empty without overwriting custom uploads
+    const ensureDefaults = db.prepare(`
       UPDATE company_settings SET
-        logo_url = '/assets/logo.png',
-        qr_url = '/assets/payment_qr.jpg',
-        upi_id = 'vv1366315@oksbi',
-        account_name = 'Vaishnavi V'
+        logo_url = CASE WHEN logo_url IS NULL OR TRIM(logo_url) = '' THEN '/assets/logo.png' ELSE logo_url END,
+        qr_url = CASE WHEN qr_url IS NULL OR TRIM(qr_url) = '' THEN '/assets/payment_qr.jpg' ELSE qr_url END,
+        signature_url = CASE WHEN signature_url IS NULL OR TRIM(signature_url) = '' THEN '/assets/signature.png' ELSE signature_url END
       WHERE id = 1
     `);
-    updateLogoQr.run();
+    ensureDefaults.run();
   }
 }
 
@@ -129,6 +141,7 @@ function getCompanySettings() {
 }
 
 function updateCompanySettings(settings) {
+  const existing = getCompanySettings() || {};
   const stmt = db.prepare(`
     UPDATE company_settings SET
       company_name = ?,
@@ -141,21 +154,23 @@ function updateCompanySettings(settings) {
       ifsc_code = ?,
       upi_id = ?,
       logo_url = ?,
-      qr_url = ?
+      qr_url = ?,
+      signature_url = ?
     WHERE id = 1
   `);
   stmt.run(
-    settings.company_name || 'Elite Appliance Service',
-    settings.address || '#31, 6th Cross, 8th Main,\nK.N. Extension,\nBangalore - 560022.',
-    settings.phone || '9986492155',
-    settings.email || 'eliteapplianceservice06@gmail.com',
-    settings.bank_name || 'State Bank of India',
-    settings.account_name || 'Vaishnavi V',
-    settings.account_number || '',
-    settings.ifsc_code || '',
-    settings.upi_id || 'vv1366315@oksbi',
-    settings.logo_url || '/assets/logo.png',
-    settings.qr_url || '/assets/payment_qr.jpg'
+    settings.company_name || existing.company_name || 'Elite Appliance Service',
+    settings.address || existing.address || '#31, 6th Cross, 8th Main,\nK.N. Extension,\nBangalore - 560022.',
+    settings.phone || existing.phone || '9986492155',
+    settings.email || existing.email || 'eliteapplianceservice06@gmail.com',
+    settings.bank_name || existing.bank_name || 'State Bank of India',
+    settings.account_name || existing.account_name || 'Vaishnavi V',
+    settings.account_number !== undefined ? settings.account_number : (existing.account_number || ''),
+    settings.ifsc_code !== undefined ? settings.ifsc_code : (existing.ifsc_code || ''),
+    settings.upi_id || existing.upi_id || 'vv1366315@oksbi',
+    settings.logo_url || existing.logo_url || '/assets/logo.png',
+    settings.qr_url || existing.qr_url || '/assets/payment_qr.jpg',
+    settings.signature_url || existing.signature_url || '/assets/signature.png'
   );
   return getCompanySettings();
 }
@@ -239,7 +254,53 @@ function getInvoiceById(id) {
   };
 }
 
-function calculateInvoiceTotals(items, discountInput, amountReceivedInput) {
+function normalizePaymentStatus(status) {
+  if (!status) return null;
+  const s = String(status).trim().toUpperCase();
+  if (s === 'PAID') return 'PAID';
+  if (s === 'UNPAID') return 'UNPAID';
+  if (s === 'PARTIAL' || s === 'PARTIALLY PAID') return 'PARTIALLY PAID';
+  return null;
+}
+
+function synchronizePaymentFields(grandTotal, amountReceivedInput, statusInput) {
+  const total = Math.max(0, Math.round((parseFloat(grandTotal) || 0) * 100) / 100);
+  const normalizedStatus = normalizePaymentStatus(statusInput);
+
+  let amount_received;
+  if (normalizedStatus === 'PAID' && (amountReceivedInput === undefined || amountReceivedInput === null || amountReceivedInput === '')) {
+    amount_received = total;
+  } else if (normalizedStatus === 'UNPAID' && (amountReceivedInput === undefined || amountReceivedInput === null || amountReceivedInput === '')) {
+    amount_received = 0;
+  } else {
+    const rawReceived = parseFloat(amountReceivedInput);
+    if (isNaN(rawReceived)) {
+      amount_received = normalizedStatus === 'PAID' ? total : 0;
+    } else {
+      // Prevent negative amounts and prevent exceeding total invoice amount
+      amount_received = Math.min(total, Math.max(0, Math.round(rawReceived * 100) / 100));
+    }
+  }
+
+  const balance_due = Math.max(0, Math.round((total - amount_received) * 100) / 100);
+
+  let status = 'UNPAID';
+  if (total > 0 && amount_received >= total) {
+    status = 'PAID';
+  } else if (amount_received > 0) {
+    status = 'PARTIALLY PAID';
+  } else if (total === 0 && normalizedStatus === 'PAID') {
+    status = 'PAID';
+  }
+
+  return {
+    amount_received,
+    balance_due,
+    status
+  };
+}
+
+function calculateInvoiceTotals(items, discountInput, amountReceivedInput, statusInput) {
   let subtotal = 0;
   const processedItems = (items || []).map((item, index) => {
     const qty = Math.max(0, parseFloat(item.quantity) || 0);
@@ -258,15 +319,12 @@ function calculateInvoiceTotals(items, discountInput, amountReceivedInput) {
   subtotal = Math.round(subtotal * 100) / 100;
   const discount = Math.max(0, Math.round((parseFloat(discountInput) || 0) * 100) / 100);
   const grand_total = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
-  const amount_received = Math.max(0, Math.round((parseFloat(amountReceivedInput) || 0) * 100) / 100);
-  const balance_due = Math.max(0, Math.round((grand_total - amount_received) * 100) / 100);
 
-  let status = 'Unpaid';
-  if (balance_due <= 0 && grand_total > 0) {
-    status = 'Paid';
-  } else if (amount_received > 0) {
-    status = 'Partial';
-  }
+  const { amount_received, balance_due, status } = synchronizePaymentFields(
+    grand_total,
+    amountReceivedInput,
+    statusInput
+  );
 
   return {
     items: processedItems,
@@ -288,7 +346,7 @@ function createInvoice(data) {
     amount_received,
     balance_due,
     status
-  } = calculateInvoiceTotals(data.items, data.discount, data.amount_received);
+  } = calculateInvoiceTotals(data.items, data.discount, data.amount_received, data.status);
 
   const invoiceNumber = data.invoice_number && data.invoice_number.trim() 
     ? data.invoice_number.trim() 
@@ -355,7 +413,7 @@ function updateInvoice(id, data) {
     amount_received,
     balance_due,
     status
-  } = calculateInvoiceTotals(data.items, data.discount, data.amount_received);
+  } = calculateInvoiceTotals(data.items, data.discount, data.amount_received, data.status);
 
   const updateStmt = db.prepare(`
     UPDATE invoices SET
@@ -419,6 +477,39 @@ function updateInvoice(id, data) {
   return getInvoiceById(id);
 }
 
+function updateInvoicePayment(id, paymentData) {
+  const existing = getInvoiceById(id);
+  if (!existing) return null;
+
+  const normalizedStatus = normalizePaymentStatus(paymentData.status);
+  let requestedAmount = paymentData.amount_received;
+
+  // If caller explicitly sets PAID or UNPAID without a custom partial amount, force exact sync
+  if (normalizedStatus === 'PAID' && (requestedAmount === undefined || requestedAmount === null || requestedAmount === '')) {
+    requestedAmount = existing.grand_total;
+  } else if (normalizedStatus === 'UNPAID' && (requestedAmount === undefined || requestedAmount === null || requestedAmount === '')) {
+    requestedAmount = 0;
+  }
+
+  const { amount_received, balance_due, status } = synchronizePaymentFields(
+    existing.grand_total,
+    requestedAmount,
+    normalizedStatus
+  );
+
+  const stmt = db.prepare(`
+    UPDATE invoices SET
+      amount_received = ?,
+      balance_due = ?,
+      status = ?,
+      updated_at = CURRENT_TIMESTAMP
+    WHERE id = ?
+  `);
+  stmt.run(amount_received, balance_due, status, id);
+
+  return getInvoiceById(id);
+}
+
 function deleteInvoice(id) {
   const existing = getInvoiceById(id);
   if (!existing) return false;
@@ -442,6 +533,9 @@ module.exports = {
   getInvoiceById,
   createInvoice,
   updateInvoice,
+  updateInvoicePayment,
   deleteInvoice,
-  calculateInvoiceTotals
+  calculateInvoiceTotals,
+  synchronizePaymentFields,
+  normalizePaymentStatus
 };

@@ -66,28 +66,51 @@ assert(printCss.includes('.nav-tabs'), 'Navigation tabs must be hidden in print'
 assert(printCss.includes('.btn'), 'Buttons must be hidden in print');
 console.log('✔ Print styles enforce strict single-page A4 format without navigation bleed.');
 
-// 7. Verify QR Code & Logo Assets
-console.log('\n[AUDIT 7] Verifying Assets (Logo and Payment QR)...');
+// 7. Verify Assets (Logo, Payment QR, and Permanent Authorised Signature)
+console.log('\n[AUDIT 7] Verifying Assets (Logo, Payment QR, and Permanent Signature)...');
 const logoPath = path.join(__dirname, '../public/assets/logo.png');
 const qrPath = path.join(__dirname, '../public/assets/payment_qr.jpg');
+const sigPath = path.join(__dirname, '../public/assets/signature.png');
 assert(fs.existsSync(logoPath), 'Logo file must exist');
 assert(fs.existsSync(qrPath), 'Payment QR code file must exist');
+assert(fs.existsSync(sigPath), 'Permanent signature asset must exist');
 const logoStat = fs.statSync(logoPath);
 const qrStat = fs.statSync(qrPath);
+const sigStat = fs.statSync(sigPath);
 assert(logoStat.size > 1000, 'Logo file must not be empty');
 assert(qrStat.size > 1000, 'Payment QR code must not be empty');
+assert(sigStat.size > 1000, 'Permanent signature file must not be empty');
 console.log(`  ✔ Official Logo size: ${logoStat.size} bytes`);
 console.log(`  ✔ Payment QR size: ${qrStat.size} bytes`);
+console.log(`  ✔ Permanent Signature size: ${sigStat.size} bytes`);
 
-// 8. Verify Blank Authorised Signatory Area
-console.log('\n[AUDIT 8] Verifying Blank Authorised Signatory Area...');
-assert(htmlContent.includes('<div class="sig-blank-area"></div>'), 'sig-blank-area must remain empty');
+// 8. Verify Permanent Authorised Signature Integration & Direct Share Bill
+console.log('\n[AUDIT 8] Verifying Permanent Authorised Signature & Share Bill Integration...');
+assert(htmlContent.includes('id="inv-preview-signature-img"'), 'Invoice preview must include permanent signature img');
+assert(htmlContent.includes('/assets/signature.png'), 'Invoice preview must reference /assets/signature.png');
 assert(htmlContent.includes('<div class="sig-label">Authorised Signatory</div>'), 'Authorised Signatory label present');
-assert(!htmlContent.includes('data:image/svg+xml;base64') || !htmlContent.includes('sig-blank-area'), 'No handwritten or dummy signature present');
-console.log('✔ Signatory area is strictly blank for physical stamp and signature.');
+assert(htmlContent.includes('id="signature-file-input"'), 'Company Profile must include one-time signature upload option');
+assert(htmlContent.includes('shareCurrentInvoicePdf()'), 'Share Bill button must be wired to shareCurrentInvoicePdf()');
+assert(htmlContent.includes('/js/pdf-generator.js'), 'PDF generator script must be included');
+assert(printCss.includes('.authorized-signature-img'), 'Print CSS must style .authorized-signature-img cleanly');
+const pdfGenJs = fs.readFileSync(path.join(__dirname, '../public/js/pdf-generator.js'), 'utf8');
+assert(pdfGenJs.includes('buildPdfFromJpeg'), 'PDF generator must build standards-compliant PDF binary');
+assert(pdfGenJs.includes('/assets/signature.png'), 'PDF generator must embed permanent signature');
+console.log('✔ Permanent signature and direct Share Bill PDF generator verified.');
 
-// 9. Verify Touch Target Accessibility
-console.log('\n[AUDIT 9] Verifying Touch Target Sizes (>= 42px)...');
+// 9. Verify Editable Payment Status Indicators (Green / Red / Orange)
+console.log('\n[AUDIT 9] Verifying Payment Status Controls & Visual Indicators...');
+assert(htmlContent.includes('id="calc-payment-status"'), 'Invoice creation form must include Payment Status selector');
+assert(htmlContent.includes('id="payment-modal"'), 'Quick payment update modal must exist for history editing');
+assert(appJs.includes('PARTIALLY PAID'), 'PARTIALLY PAID status must be supported');
+assert(appJs.includes('navigator.canShare'), 'Web Share API file-sharing compatibility check must exist');
+assert(screenCss.includes('.status-select.status-paid'), 'Green PAID indicator must exist');
+assert(screenCss.includes('.status-select.status-unpaid'), 'Red UNPAID indicator must exist');
+assert(screenCss.includes('.status-select.status-partial'), 'Orange PARTIALLY PAID indicator must exist');
+console.log('✔ Payment status controls (PAID Green / UNPAID Red / PARTIALLY PAID Orange) verified.');
+
+// 10. Verify Touch Target Accessibility
+console.log('\n[AUDIT 10] Verifying Touch Target Sizes (>= 42px)...');
 assert(screenCss.includes('min-height: 44px') || screenCss.includes('min-height: 42px'), 'Touch targets must be >= 42-44px');
 console.log('✔ All mobile buttons and form inputs adhere to >= 42-44px tap targets.');
 

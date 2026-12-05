@@ -18,7 +18,8 @@
   #history-view,
   #settings-view,
   #create-view,
-  #phone-access-modal {
+  #phone-access-modal,
+  #payment-modal {
     display: none !important;
   }
 
@@ -254,6 +255,36 @@
     font-weight: 800 !important;
   }
 
+  /* Print Payment Status Badges */
+  .badge {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 2px 8px !important;
+    border-radius: 9999px !important;
+    font-size: 7pt !important;
+    font-weight: 800 !important;
+    text-transform: uppercase !important;
+  }
+
+  .badge-paid {
+    background-color: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #86efac !important;
+  }
+
+  .badge-partial {
+    background-color: #fff7ed !important;
+    color: #c2410c !important;
+    border: 1px solid #fdba74 !important;
+  }
+
+  .badge-unpaid {
+    background-color: #fef2f2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fca5a5 !important;
+  }
+
   /* 3. Items Table - Blue Header */
   .invoice-items-table {
     width: 100% !important;
@@ -486,7 +517,7 @@
     border-top: 1px dashed #cbd5e1 !important;
   }
 
-  /* Blank Authorised Signatory */
+  /* Permanent Authorised Signatory */
   .signatory-box {
     text-align: right !important;
     display: flex !important;
@@ -504,8 +535,22 @@
   }
 
   .signatory-box .sig-blank-area {
-    min-height: 45px !important; /* Pristine blank physical space */
+    min-height: 48px !important;
     flex: 1 !important;
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: flex-end !important;
+    padding: 4px 0 2px !important;
+  }
+
+  .authorized-signature-img {
+    max-height: 46px !important;
+    max-width: 155px !important;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain !important;
+    display: block !important;
+    margin-left: auto !important;
   }
 
   .signatory-box .sig-line {

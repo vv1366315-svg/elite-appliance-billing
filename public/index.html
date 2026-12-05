@@ -240,12 +240,20 @@
                 <input type="number" id="calc-discount" class="form-control table-input text-right" style="width: 140px;" min="0" step="0.01" value="0.00" oninput="app.recalculateAll()">
               </div>
               <div class="total-row grand-total">
-                <span class="label">Grand Total:</span>
+                <span class="label">Total Invoice Amount:</span>
                 <span class="value" id="calc-grand-total">₹ 0.00</span>
+              </div>
+              <div class="total-row payment-status-row">
+                <span class="label">Payment Status:</span>
+                <select id="calc-payment-status" class="form-control status-select status-unpaid" onchange="app.handleFormStatusChange()">
+                  <option value="UNPAID">UNPAID</option>
+                  <option value="PAID">PAID</option>
+                  <option value="PARTIALLY PAID">PARTIALLY PAID</option>
+                </select>
               </div>
               <div class="total-row">
                 <span class="label">Amount Received (₹):</span>
-                <input type="number" id="calc-amount-received" class="form-control table-input text-right" style="width: 140px;" min="0" step="0.01" value="0.00" oninput="app.recalculateAll()">
+                <input type="number" id="calc-amount-received" class="form-control table-input text-right" style="width: 140px;" min="0" step="0.01" value="0.00" oninput="app.handleFormReceivedInput()">
               </div>
               <div class="total-row balance-due">
                 <span class="label">Balance Due:</span>
@@ -345,6 +353,16 @@
               <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">UPI: vv1366315@oksbi</p>
             </div>
 
+            <!-- Permanent Authorised Signature Card -->
+            <div style="text-align: center; border: 1px dashed #cbd5e1; padding: 14px; border-radius: var(--radius-sm); background: #f8fafc; min-width: 190px;">
+              <img src="/assets/signature.png" alt="Authorised Signature" id="settings-signature-preview" style="max-height: 60px; max-width: 170px; object-fit: contain; display: block; margin: 10px auto 12px;">
+              <label for="signature-file-input" class="btn btn-secondary btn-sm" style="cursor: pointer; display: inline-flex;">
+                <span>✍️</span> Change Signature
+              </label>
+              <input type="file" id="signature-file-input" accept="image/*" style="display: none;" onchange="app.handleSignatureUpload(event)">
+              <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 6px;">Permanent Invoice Signature</p>
+            </div>
+
             <div style="flex: 1; min-width: 260px;">
               <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--primary-dark); margin-bottom: 4px;">Elite Appliance Service</h3>
               <p style="font-size: 0.85rem; color: var(--text-muted);">
@@ -399,8 +417,14 @@
       <div class="modal-header">
         <h3 id="modal-invoice-title">Invoice Preview</h3>
         <div class="btn-group">
-          <button type="button" class="btn btn-primary" onclick="app.printCurrentInvoice()">
-            <span>🖨️</span> Print / Save as PDF
+          <button type="button" class="btn btn-secondary btn-sm" onclick="app.openPaymentModalFromPreview()" title="Update Payment Status">
+            <span>💳</span> Payment
+          </button>
+          <button type="button" class="btn btn-share btn-sm" id="btn-share-bill-top" onclick="app.shareCurrentInvoicePdf()">
+            <span>📤</span> Share Bill
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="app.printCurrentInvoice()">
+            <span>🖨️</span> Print / PDF
           </button>
           <button type="button" class="btn btn-secondary btn-sm" onclick="app.closeModal()">✕</button>
         </div>
@@ -501,7 +525,7 @@ Bangalore - 560022.</div>
                 <strong id="inv-preview-discount">- ₹ 0.00</strong>
               </div>
               <div class="inv-total-row grand">
-                <span>Grand Total:</span>
+                <span>Total Invoice Amount:</span>
                 <strong id="inv-preview-grand-total">₹ 0.00</strong>
               </div>
               <div class="inv-total-row">
@@ -538,10 +562,12 @@ Bangalore - 560022.</div>
               </div>
             </div>
 
-            <!-- Blank Authorised Signatory Section (No signatures generated/handwritten) -->
+            <!-- Permanent Authorised Signatory Section -->
             <div class="signatory-box">
               <div class="comp-sig-title">For Elite Appliance Service</div>
-              <div class="sig-blank-area"></div>
+              <div class="sig-blank-area">
+                <img src="/assets/signature.png" alt="Authorised Signature" class="authorized-signature-img" id="inv-preview-signature-img">
+              </div>
               <div class="sig-line"></div>
               <div class="sig-label">Authorised Signatory</div>
             </div>
@@ -552,8 +578,75 @@ Bangalore - 560022.</div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="app.closeModal()">Close</button>
+        <button type="button" class="btn btn-secondary" onclick="app.downloadCurrentInvoicePdf()">
+          <span>⬇️</span> Download PDF
+        </button>
+        <button type="button" class="btn btn-share" id="btn-share-bill-bottom" onclick="app.shareCurrentInvoicePdf()">
+          <span>📤</span> Share Bill
+        </button>
         <button type="button" class="btn btn-primary" onclick="app.printCurrentInvoice()">
           <span>🖨️</span> Print / Save as PDF
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5b. QUICK UPDATE PAYMENT MODAL -->
+  <div class="modal-backdrop" id="payment-modal">
+    <div class="modal-container" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 id="payment-modal-title">Update Payment Status</h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="app.closePaymentModal()">✕</button>
+      </div>
+      <div class="modal-body" style="background: #ffffff; padding: 22px;">
+        <input type="hidden" id="payment-modal-invoice-id" value="">
+        <input type="hidden" id="payment-modal-grand-total" value="0">
+
+        <div class="payment-modal-summary">
+          <div>
+            <span class="pm-label">Invoice</span>
+            <strong id="pm-invoice-no">EAS-2026-0001</strong>
+          </div>
+          <div style="text-align: right;">
+            <span class="pm-label">Customer</span>
+            <strong id="pm-customer-name">Customer</strong>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 16px;">
+          <label for="pm-status-select">Payment Status</label>
+          <select id="pm-status-select" class="form-control status-select status-unpaid" style="width: 100%; font-size: 0.95rem;" onchange="app.handlePaymentModalStatusChange()">
+            <option value="UNPAID">UNPAID</option>
+            <option value="PAID">PAID</option>
+            <option value="PARTIALLY PAID">PARTIALLY PAID</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin-bottom: 18px;">
+          <label for="pm-amount-received">Amount Received (₹)</label>
+          <input type="number" id="pm-amount-received" class="form-control text-right" min="0" step="0.01" value="0.00" oninput="app.handlePaymentModalAmountInput()">
+          <small id="pm-amount-hint" style="color: #64748b; font-size: 0.78rem;">Enter amount between ₹ 0.00 and Total Invoice Amount.</small>
+        </div>
+
+        <div class="pm-totals-card">
+          <div class="pm-total-row">
+            <span>Total Invoice Amount:</span>
+            <strong id="pm-display-total">₹ 0.00</strong>
+          </div>
+          <div class="pm-total-row">
+            <span>Amount Received:</span>
+            <strong id="pm-display-received" style="color: var(--success);">₹ 0.00</strong>
+          </div>
+          <div class="pm-total-row pm-balance-row">
+            <span>Balance Due:</span>
+            <strong id="pm-display-balance" style="color: var(--danger);">₹ 0.00</strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="app.closePaymentModal()">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-save-payment-modal" onclick="app.savePaymentModal()">
+          <span>💾</span> Save Payment
         </button>
       </div>
     </div>
@@ -606,6 +699,7 @@ Bangalore - 560022.</div>
   <!-- Scripts -->
   <script src="/js/num2words.js"></script>
   <script src="/js/qrcode.min.js"></script>
+  <script src="/js/pdf-generator.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

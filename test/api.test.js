@@ -19,7 +19,8 @@ assert.strictEqual(settings.email, 'eliteapplianceservice06@gmail.com');
 assert.strictEqual(settings.upi_id, 'vv1366315@oksbi');
 assert.strictEqual(settings.logo_url, '/assets/logo.png');
 assert.strictEqual(settings.qr_url, '/assets/payment_qr.jpg');
-console.log('✔ Company details strictly match specifications.');
+assert.strictEqual(settings.signature_url, '/assets/signature.png');
+console.log('✔ Company details & permanent signature strictly match specifications.');
 
 // 2. Test Verification of Non-GST Schema
 console.log('\n[TEST 2] Verifying Non-GST Schema (No GST columns in DB)...');
@@ -66,7 +67,7 @@ assert.strictEqual(totals.discount, 200.00);
 assert.strictEqual(totals.grand_total, 4250.00);
 assert.strictEqual(totals.amount_received, 3000.00);
 assert.strictEqual(totals.balance_due, 1250.00);
-assert.strictEqual(totals.status, 'Partial');
+assert.strictEqual(totals.status, 'PARTIALLY PAID');
 console.log('✔ Dynamic manual row math and partial balance correctly computed.');
 
 // 4. Test Invoice Creation & Persistence
@@ -128,10 +129,84 @@ const nextInv = dbManager.getNextInvoiceNumber();
 assert(/^EAS-\d{4}-\d{4}$/.test(nextInv), `Next number format should match pattern: ${nextInv}`);
 console.log(`✔ Next invoice number generated: ${nextInv}`);
 
-// 8. Clean up test invoice
+// 8. Test Editable Payment Status, Auto-Synced Amounts & Isolation
+console.log('\n[TEST 8] Verifying Payment Status Transitions, Synchronization & Isolation...');
+const invA = dbManager.createInvoice({
+  invoice_number: `EAS-2026-TEST-A-${Date.now()}`,
+  invoice_date: '2026-12-05',
+  customer_name: 'Payment Test A',
+  customer_phone: '9900112233',
+  items: [{ item_name: 'AC Compressor Repair', quantity: 1, price_per_unit: 5000 }],
+  discount: 0,
+  amount_received: 0,
+  status: 'UNPAID'
+});
+const invB = dbManager.createInvoice({
+  invoice_number: `EAS-2026-TEST-B-${Date.now()}`,
+  invoice_date: '2026-12-05',
+  customer_name: 'Payment Test B',
+  customer_phone: '9900445566',
+  items: [{ item_name: 'Fridge Gas Refill', quantity: 1, price_per_unit: 5000 }],
+  discount: 0,
+  amount_received: 0,
+  status: 'UNPAID'
+});
+
+// 8a. UNPAID -> PAID
+const paidA = dbManager.updateInvoicePayment(invA.id, { status: 'PAID' });
+assert.strictEqual(paidA.status, 'PAID');
+assert.strictEqual(paidA.amount_received, 5000);
+assert.strictEqual(paidA.balance_due, 0);
+
+// Verify isolation: invB must still be UNPAID
+const checkB1 = dbManager.getInvoiceById(invB.id);
+assert.strictEqual(checkB1.status, 'UNPAID');
+assert.strictEqual(checkB1.amount_received, 0);
+assert.strictEqual(checkB1.balance_due, 5000);
+
+// 8b. PAID -> UNPAID
+const unpaidA = dbManager.updateInvoicePayment(invA.id, { status: 'UNPAID' });
+assert.strictEqual(unpaidA.status, 'UNPAID');
+assert.strictEqual(unpaidA.amount_received, 0);
+assert.strictEqual(unpaidA.balance_due, 5000);
+
+// 8c. PARTIALLY PAID (₹5,000 total, ₹2,000 received -> ₹3,000 balance due)
+const partialA = dbManager.updateInvoicePayment(invA.id, { status: 'PARTIALLY PAID', amount_received: 2000 });
+assert.strictEqual(partialA.status, 'PARTIALLY PAID');
+assert.strictEqual(partialA.amount_received, 2000);
+assert.strictEqual(partialA.balance_due, 3000);
+
+// 8d. Partial received becomes equal to total -> auto-syncs to PAID
+const fullPartialA = dbManager.updateInvoicePayment(invA.id, { status: 'PARTIALLY PAID', amount_received: 5000 });
+assert.strictEqual(fullPartialA.status, 'PAID');
+assert.strictEqual(fullPartialA.amount_received, 5000);
+assert.strictEqual(fullPartialA.balance_due, 0);
+
+// 8e. Negative amount clamped to 0 -> UNPAID
+const negA = dbManager.updateInvoicePayment(invA.id, { status: 'PARTIALLY PAID', amount_received: -500 });
+assert.strictEqual(negA.status, 'UNPAID');
+assert.strictEqual(negA.amount_received, 0);
+assert.strictEqual(negA.balance_due, 5000);
+
+// 8f. Amount exceeding total clamped to total -> PAID
+const overA = dbManager.updateInvoicePayment(invA.id, { status: 'PARTIALLY PAID', amount_received: 9999 });
+assert.strictEqual(overA.status, 'PAID');
+assert.strictEqual(overA.amount_received, 5000);
+assert.strictEqual(overA.balance_due, 0);
+
+// 8g. Reopen from DB to verify permanent persistence
+const reopenedA = dbManager.getInvoiceById(invA.id);
+assert.strictEqual(reopenedA.status, 'PAID');
+assert.strictEqual(reopenedA.amount_received, 5000);
+assert.strictEqual(reopenedA.balance_due, 0);
+console.log('✔ Payment status transitions, clamping, isolation & persistence verified.');
+
+// 9. Clean up temporary test invoices (existing customer invoices remain intact)
 dbManager.deleteInvoice(created.id);
+dbManager.deleteInvoice(invA.id);
+dbManager.deleteInvoice(invB.id);
 console.log('✔ Test cleanup complete.');
 
 console.log('\n========================================');
-console.log(' ALL TESTS PASSED SUCCESSFULLY! (8/8)  ');
+console.log(' ALL TESTS PASSED SUCCESSFULLY! (9/9)  ');
 console.log('========================================');

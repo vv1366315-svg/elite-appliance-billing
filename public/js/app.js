@@ -16,7 +16,8 @@ const app = {
     ifsc_code: 'SBIN0001234',
     upi_id: 'vv1366315@oksbi',
     logo_url: '/assets/logo.png',
-    qr_url: '/assets/payment_qr.jpg'
+    qr_url: '/assets/payment_qr.jpg',
+    signature_url: '/assets/signature.png'
   },
 
   init() {
@@ -123,6 +124,7 @@ const app = {
 
     const logoUrl = s.logo_url || '/assets/logo.png';
     const qrUrl = s.qr_url || '/assets/payment_qr.jpg';
+    const sigUrl = s.signature_url || '/assets/signature.png';
 
     const headerLogo = document.getElementById('header-logo');
     if (headerLogo) headerLogo.src = logoUrl;
@@ -138,6 +140,12 @@ const app = {
 
     const previewQrImg = document.getElementById('inv-preview-qr-img');
     if (previewQrImg) previewQrImg.src = qrUrl;
+
+    const settingsSigPreview = document.getElementById('settings-signature-preview');
+    if (settingsSigPreview) settingsSigPreview.src = sigUrl;
+
+    const previewSigImg = document.getElementById('inv-preview-signature-img');
+    if (previewSigImg) previewSigImg.src = sigUrl;
 
     const bankName = document.getElementById('setting-bank-name');
     if (bankName) bankName.value = s.bank_name || 'State Bank of India';
@@ -253,6 +261,39 @@ const app = {
       } catch (e) {}
       this.applySettingsToUI();
       this.showToast('Payment QR code applied successfully!');
+    };
+    reader.readAsDataURL(file);
+  },
+
+  handleSignatureUpload(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const base64Data = event.target.result;
+      try {
+        const res = await fetch('/api/upload-signature', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_data: base64Data })
+        });
+        const data = await res.json();
+        if (data.success) {
+          this.settings.signature_url = data.signature_url;
+          this.applySettingsToUI();
+          this.showToast('Authorised signature saved permanently!');
+          return;
+        }
+      } catch (err) {
+        // Fallback: store base64 directly in localStorage
+      }
+      this.settings.signature_url = base64Data;
+      try {
+        localStorage.setItem('eas_settings', JSON.stringify(this.settings));
+      } catch (e) {}
+      this.applySettingsToUI();
+      this.showToast('Authorised signature saved permanently!');
     };
     reader.readAsDataURL(file);
   },
@@ -388,10 +429,30 @@ const app = {
     this.recalculateAll();
   },
 
-  // Recalculate Subtotal, Grand Total, Balance Due, and Amount in Words
-  recalculateAll() {
+  // Payment Status Normalization & Synchronization Helpers
+  normalizeStatus(status) {
+    const s = String(status || 'UNPAID').trim().toUpperCase();
+    if (s === 'PAID') return 'PAID';
+    if (s === 'PARTIAL' || s === 'PARTIALLY PAID') return 'PARTIALLY PAID';
+    return 'UNPAID';
+  },
+
+  getStatusSelectClass(status) {
+    const norm = this.normalizeStatus(status);
+    if (norm === 'PAID') return 'status-paid';
+    if (norm === 'PARTIALLY PAID') return 'status-partial';
+    return 'status-unpaid';
+  },
+
+  applyStatusSelectTheme(selectEl, status) {
+    if (!selectEl) return;
+    selectEl.classList.remove('status-paid', 'status-unpaid', 'status-partial');
+    selectEl.classList.add(this.getStatusSelectClass(status));
+  },
+
+  computeFormGrandTotal() {
     const tbody = document.getElementById('items-tbody');
-    const rows = tbody.querySelectorAll('tr');
+    const rows = tbody ? tbody.querySelectorAll('tr') : [];
     let subtotal = 0;
 
     rows.forEach(tr => {
@@ -402,14 +463,118 @@ const app = {
     });
 
     subtotal = Math.round(subtotal * 100) / 100;
-
     const discountInput = document.getElementById('calc-discount');
-    const discount = Math.max(0, parseFloat(discountInput.value) || 0);
-
+    let discount = parseFloat(discountInput ? discountInput.value : 0) || 0;
+    if (discount < 0) {
+      discount = 0;
+      if (discountInput) discountInput.value = '0.00';
+    }
     const grandTotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
+    return { subtotal, discount, grandTotal };
+  },
 
+  // Triggered when user selects PAID / UNPAID / PARTIALLY PAID in Create/Edit Invoice form
+  handleFormStatusChange() {
+    const statusSelect = document.getElementById('calc-payment-status');
     const receivedInput = document.getElementById('calc-amount-received');
-    const received = Math.max(0, parseFloat(receivedInput.value) || 0);
+    if (!statusSelect || !receivedInput) return;
+
+    const selectedStatus = this.normalizeStatus(statusSelect.value);
+    const { grandTotal } = this.computeFormGrandTotal();
+
+    if (selectedStatus === 'PAID') {
+      receivedInput.value = grandTotal.toFixed(2);
+    } else if (selectedStatus === 'UNPAID') {
+      receivedInput.value = '0.00';
+    } else if (selectedStatus === 'PARTIALLY PAID') {
+      // Allow manual entry of partial payment; clear if currently 0 or full total so user can type easily
+      const curr = parseFloat(receivedInput.value) || 0;
+      if (curr <= 0 || (grandTotal > 0 && curr >= grandTotal)) {
+        receivedInput.value = '';
+      }
+      receivedInput.focus();
+      receivedInput.select();
+    }
+
+    this.applyStatusSelectTheme(statusSelect, selectedStatus);
+    this.recalculateAll({ preservePartialSelection: selectedStatus === 'PARTIALLY PAID' });
+  },
+
+  // Triggered when user manually edits Amount Received in Create/Edit Invoice form
+  handleFormReceivedInput() {
+    const statusSelect = document.getElementById('calc-payment-status');
+    const receivedInput = document.getElementById('calc-amount-received');
+    if (!receivedInput) return;
+
+    const { grandTotal } = this.computeFormGrandTotal();
+    let raw = parseFloat(receivedInput.value);
+
+    if (receivedInput.value === '' || isNaN(raw)) {
+      raw = 0;
+    }
+
+    if (raw < 0) {
+      raw = 0;
+      receivedInput.value = '0.00';
+      this.showToast('Amount received cannot be negative.', 'error');
+    } else if (raw > grandTotal) {
+      raw = grandTotal;
+      receivedInput.value = grandTotal.toFixed(2);
+      this.showToast('Amount received cannot exceed Total Invoice Amount.', 'error');
+    }
+
+    let derivedStatus = 'UNPAID';
+    if (grandTotal > 0 && raw >= grandTotal) {
+      derivedStatus = 'PAID';
+    } else if (raw > 0) {
+      derivedStatus = 'PARTIALLY PAID';
+    }
+
+    if (statusSelect) {
+      statusSelect.value = derivedStatus;
+      this.applyStatusSelectTheme(statusSelect, derivedStatus);
+    }
+
+    this.recalculateAll({ fromReceivedInput: true });
+  },
+
+  // Recalculate Subtotal, Total Invoice Amount, Amount Received, Balance Due, Status, and Amount in Words
+  recalculateAll(options = {}) {
+    const { subtotal, grandTotal } = this.computeFormGrandTotal();
+
+    const statusSelect = document.getElementById('calc-payment-status');
+    const receivedInput = document.getElementById('calc-amount-received');
+    const currentStatus = statusSelect ? this.normalizeStatus(statusSelect.value) : 'UNPAID';
+
+    if (receivedInput) {
+      receivedInput.max = grandTotal.toFixed(2);
+    }
+
+    let received = Math.max(0, parseFloat(receivedInput ? receivedInput.value : 0) || 0);
+
+    if (!options.fromReceivedInput && !options.preservePartialSelection) {
+      if (currentStatus === 'PAID') {
+        received = grandTotal;
+        if (receivedInput) receivedInput.value = grandTotal.toFixed(2);
+      } else if (currentStatus === 'UNPAID') {
+        received = 0;
+        if (receivedInput && receivedInput.value !== '' && parseFloat(receivedInput.value) !== 0) {
+          receivedInput.value = '0.00';
+        }
+      } else {
+        // PARTIALLY PAID: clamp received to grandTotal if items changed
+        if (received > grandTotal) {
+          received = grandTotal;
+          if (receivedInput) receivedInput.value = grandTotal.toFixed(2);
+        }
+        if (grandTotal > 0 && received >= grandTotal && statusSelect) {
+          statusSelect.value = 'PAID';
+          this.applyStatusSelectTheme(statusSelect, 'PAID');
+        }
+      }
+    } else {
+      received = Math.min(grandTotal, Math.max(0, Math.round(received * 100) / 100));
+    }
 
     const balanceDue = Math.max(0, Math.round((grandTotal - received) * 100) / 100);
 
@@ -485,14 +650,30 @@ const app = {
       return;
     }
 
-    const subtotal = items.reduce((sum, item) => sum + item.amount, 0);
-    const grandTotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
-    const balanceDue = Math.max(0, Math.round((grandTotal - amountReceived) * 100) / 100);
-    let status = 'Unpaid';
-    if (balanceDue <= 0 && grandTotal > 0) {
-      status = 'Paid';
-    } else if (amountReceived > 0) {
-      status = 'Partial';
+    const subtotal = Math.round(items.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+    const safeDiscount = Math.max(0, Math.round(discount * 100) / 100);
+    const grandTotal = Math.max(0, Math.round((subtotal - safeDiscount) * 100) / 100);
+
+    const statusSelect = document.getElementById('calc-payment-status');
+    const selectedStatus = statusSelect ? this.normalizeStatus(statusSelect.value) : 'UNPAID';
+
+    let finalReceived = Math.max(0, Math.round(amountReceived * 100) / 100);
+    if (selectedStatus === 'PAID') {
+      finalReceived = grandTotal;
+    } else if (selectedStatus === 'UNPAID') {
+      finalReceived = 0;
+    } else {
+      finalReceived = Math.min(grandTotal, Math.max(0, finalReceived));
+    }
+
+    const balanceDue = Math.max(0, Math.round((grandTotal - finalReceived) * 100) / 100);
+    let status = 'UNPAID';
+    if (grandTotal > 0 && finalReceived >= grandTotal) {
+      status = 'PAID';
+    } else if (finalReceived > 0) {
+      status = 'PARTIALLY PAID';
+    } else if (grandTotal === 0 && selectedStatus === 'PAID') {
+      status = 'PAID';
     }
 
     const payload = {
@@ -506,9 +687,9 @@ const app = {
       notes: notes,
       items: items,
       subtotal: subtotal,
-      discount: discount,
+      discount: safeDiscount,
       grand_total: grandTotal,
-      amount_received: amountReceived,
+      amount_received: finalReceived,
       balance_due: balanceDue,
       status: status
     };
@@ -589,6 +770,11 @@ const app = {
     document.getElementById('invoice-form').reset();
     document.getElementById('calc-discount').value = '0.00';
     document.getElementById('calc-amount-received').value = '0.00';
+    const statusSelect = document.getElementById('calc-payment-status');
+    if (statusSelect) {
+      statusSelect.value = 'UNPAID';
+      this.applyStatusSelectTheme(statusSelect, 'UNPAID');
+    }
     this.setInitialDate();
     this.fetchNextInvoiceNumber();
     this.resetItemsTable();
@@ -641,6 +827,22 @@ const app = {
     document.getElementById('metric-total-balance').textContent = this.formatINR(totalBalance);
   },
 
+  renderInlineStatusSelect(inv) {
+    const norm = this.normalizeStatus(inv.status);
+    const cls = this.getStatusSelectClass(norm);
+    return `
+      <select class="status-select-sm ${cls}"
+              data-invoice-id="${inv.id}"
+              data-current-status="${norm}"
+              aria-label="Payment Status for ${this.escapeHtml(inv.invoice_number)}"
+              onchange="app.handleInlineStatusChange('${inv.id}', this)">
+        <option value="UNPAID" ${norm === 'UNPAID' ? 'selected' : ''}>UNPAID</option>
+        <option value="PAID" ${norm === 'PAID' ? 'selected' : ''}>PAID</option>
+        <option value="PARTIALLY PAID" ${norm === 'PARTIALLY PAID' ? 'selected' : ''}>PARTIALLY PAID</option>
+      </select>
+    `;
+  },
+
   renderRecentTable(invoices) {
     const tbody = document.getElementById('dashboard-recent-tbody');
     if (!tbody) return;
@@ -657,13 +859,15 @@ const app = {
         <td>${this.escapeHtml(inv.customer_name)}</td>
         <td>${this.escapeHtml(inv.customer_phone || '-')}</td>
         <td style="text-align: right; font-weight: 700;">${this.formatINR(inv.grand_total)}</td>
-        <td style="text-align: right; color: var(--success);">${this.formatINR(inv.amount_received)}</td>
-        <td style="text-align: right; font-weight: 700; color: ${inv.balance_due > 0 ? 'var(--danger)' : 'var(--text-dark)'};">${this.formatINR(inv.balance_due)}</td>
-        <td>${this.getStatusBadge(inv.status)}</td>
+        <td style="text-align: right; color: var(--success); font-weight: 600;">${this.formatINR(inv.amount_received)}</td>
+        <td style="text-align: right; font-weight: 700; color: ${inv.balance_due > 0 ? 'var(--danger)' : 'var(--success)'};">${this.formatINR(inv.balance_due)}</td>
+        <td>${this.renderInlineStatusSelect(inv)}</td>
         <td style="text-align: center;">
           <div class="btn-group" style="justify-content: center;">
-            <button class="btn btn-secondary btn-sm" onclick="app.viewInvoice('${inv.id}')">👁️ View</button>
-            <button class="btn btn-primary btn-sm" onclick="app.viewAndPrintInvoice('${inv.id}')">🖨️ PDF</button>
+            <button class="btn btn-secondary btn-sm" onclick="app.openPaymentModal('${inv.id}')" title="Update Payment">💳</button>
+            <button class="btn btn-secondary btn-sm" onclick="app.viewInvoice('${inv.id}')" title="View Invoice">👁️</button>
+            <button class="btn btn-share btn-sm" onclick="app.shareInvoiceById('${inv.id}')" title="Share PDF Bill">📤</button>
+            <button class="btn btn-primary btn-sm" onclick="app.viewAndPrintInvoice('${inv.id}')" title="Print / PDF">🖨️</button>
           </div>
         </td>
       </tr>
@@ -729,12 +933,14 @@ const app = {
         <td>${this.escapeHtml(inv.customer_name)}</td>
         <td>${this.escapeHtml(inv.customer_phone || '-')}</td>
         <td style="text-align: right; font-weight: 700;">${this.formatINR(inv.grand_total)}</td>
-        <td style="text-align: right; color: var(--success);">${this.formatINR(inv.amount_received)}</td>
-        <td style="text-align: right; font-weight: 700; color: ${inv.balance_due > 0 ? 'var(--danger)' : 'var(--text-dark)'};">${this.formatINR(inv.balance_due)}</td>
-        <td>${this.getStatusBadge(inv.status)}</td>
+        <td style="text-align: right; color: var(--success); font-weight: 600;">${this.formatINR(inv.amount_received)}</td>
+        <td style="text-align: right; font-weight: 700; color: ${inv.balance_due > 0 ? 'var(--danger)' : 'var(--success)'};">${this.formatINR(inv.balance_due)}</td>
+        <td>${this.renderInlineStatusSelect(inv)}</td>
         <td style="text-align: center;">
           <div class="btn-group" style="justify-content: center;">
+            <button class="btn btn-secondary btn-sm" onclick="app.openPaymentModal('${inv.id}')" title="Update Payment & Amount Received">💳</button>
             <button class="btn btn-secondary btn-sm" onclick="app.viewInvoice('${inv.id}')" title="View Invoice">👁️</button>
+            <button class="btn btn-share btn-sm" onclick="app.shareInvoiceById('${inv.id}')" title="Share PDF Bill">📤</button>
             <button class="btn btn-secondary btn-sm" onclick="app.editInvoice('${inv.id}')" title="Edit Invoice">✏️</button>
             <button class="btn btn-primary btn-sm" onclick="app.viewAndPrintInvoice('${inv.id}')" title="Print / PDF">🖨️</button>
             <button class="btn btn-danger btn-sm" onclick="app.confirmDeleteInvoice('${inv.id}', '${inv.invoice_number}')" title="Delete">🗑️</button>
@@ -745,9 +951,286 @@ const app = {
   },
 
   getStatusBadge(status) {
-    if (status === 'Paid') return '<span class="badge badge-paid">Paid</span>';
-    if (status === 'Partial') return '<span class="badge badge-partial">Partial</span>';
-    return '<span class="badge badge-unpaid">Unpaid</span>';
+    const norm = this.normalizeStatus(status);
+    if (norm === 'PAID') return '<span class="badge badge-paid">PAID</span>';
+    if (norm === 'PARTIALLY PAID') return '<span class="badge badge-partial">PARTIALLY PAID</span>';
+    return '<span class="badge badge-unpaid">UNPAID</span>';
+  },
+
+  // --- INLINE & MODAL PAYMENT STATUS MANAGEMENT ---
+  async handleInlineStatusChange(id, selectEl) {
+    const newStatus = this.normalizeStatus(selectEl.value);
+    const prevStatus = selectEl.getAttribute('data-current-status') || 'UNPAID';
+    const inv = (this.cachedInvoices || []).find(i => String(i.id) === String(id));
+
+    if (!inv) {
+      await this.loadInvoices();
+      return;
+    }
+
+    if (newStatus === 'PARTIALLY PAID') {
+      // Revert dropdown until user saves partial payment amount in modal
+      selectEl.value = prevStatus;
+      this.applyStatusSelectTheme(selectEl, prevStatus);
+      this.openPaymentModal(id, 'PARTIALLY PAID');
+      return;
+    }
+
+    const total = parseFloat(inv.grand_total) || 0;
+    const targetReceived = newStatus === 'PAID' ? total : 0;
+    this.applyStatusSelectTheme(selectEl, newStatus);
+    await this.persistInvoicePayment(id, newStatus, targetReceived);
+  },
+
+  async openPaymentModal(id, presetStatus = null) {
+    let inv = (this.cachedInvoices || []).find(i => String(i.id) === String(id));
+    if (!inv) {
+      try {
+        const res = await fetch(`/api/invoices/${id}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && data.data) inv = data.data;
+        }
+      } catch (e) {}
+    }
+    if (!inv) {
+      this.showToast('Could not load invoice payment details.', 'error');
+      return;
+    }
+
+    const total = parseFloat(inv.grand_total) || 0;
+    const currentReceived = Math.min(total, Math.max(0, parseFloat(inv.amount_received) || 0));
+    const status = presetStatus ? this.normalizeStatus(presetStatus) : this.normalizeStatus(inv.status);
+
+    document.getElementById('payment-modal-invoice-id').value = inv.id;
+    document.getElementById('payment-modal-grand-total').value = total.toFixed(2);
+    document.getElementById('pm-invoice-no').textContent = inv.invoice_number;
+    document.getElementById('pm-customer-name').textContent = inv.customer_name;
+    document.getElementById('pm-display-total').textContent = this.formatINR(total);
+
+    const statusSelect = document.getElementById('pm-status-select');
+    const amountInput = document.getElementById('pm-amount-received');
+    amountInput.max = total.toFixed(2);
+
+    statusSelect.value = status;
+    this.applyStatusSelectTheme(statusSelect, status);
+
+    if (status === 'PAID') {
+      amountInput.value = total.toFixed(2);
+    } else if (status === 'UNPAID') {
+      amountInput.value = '0.00';
+    } else if (presetStatus === 'PARTIALLY PAID' && (currentReceived <= 0 || currentReceived >= total)) {
+      amountInput.value = '';
+    } else {
+      amountInput.value = currentReceived.toFixed(2);
+    }
+
+    this.refreshPaymentModalTotals();
+    document.getElementById('payment-modal').classList.add('open');
+
+    if (status === 'PARTIALLY PAID') {
+      setTimeout(() => {
+        amountInput.focus();
+        amountInput.select();
+      }, 60);
+    }
+  },
+
+  openPaymentModalFromPreview() {
+    if (this.currentInvoice && this.currentInvoice.id !== undefined) {
+      this.openPaymentModal(this.currentInvoice.id);
+    }
+  },
+
+  handlePaymentModalStatusChange() {
+    const total = parseFloat(document.getElementById('payment-modal-grand-total').value) || 0;
+    const statusSelect = document.getElementById('pm-status-select');
+    const amountInput = document.getElementById('pm-amount-received');
+    const status = this.normalizeStatus(statusSelect.value);
+
+    this.applyStatusSelectTheme(statusSelect, status);
+
+    if (status === 'PAID') {
+      amountInput.value = total.toFixed(2);
+    } else if (status === 'UNPAID') {
+      amountInput.value = '0.00';
+    } else {
+      const curr = parseFloat(amountInput.value) || 0;
+      if (curr <= 0 || (total > 0 && curr >= total)) {
+        amountInput.value = '';
+      }
+      amountInput.focus();
+      amountInput.select();
+    }
+
+    this.refreshPaymentModalTotals();
+  },
+
+  handlePaymentModalAmountInput() {
+    const total = parseFloat(document.getElementById('payment-modal-grand-total').value) || 0;
+    const statusSelect = document.getElementById('pm-status-select');
+    const amountInput = document.getElementById('pm-amount-received');
+
+    let raw = parseFloat(amountInput.value);
+    if (amountInput.value === '' || isNaN(raw)) raw = 0;
+
+    if (raw < 0) {
+      raw = 0;
+      amountInput.value = '0.00';
+      this.showToast('Amount received cannot be negative.', 'error');
+    } else if (raw > total) {
+      raw = total;
+      amountInput.value = total.toFixed(2);
+      this.showToast('Amount received cannot exceed Total Invoice Amount.', 'error');
+    }
+
+    let derived = 'UNPAID';
+    if (total > 0 && raw >= total) {
+      derived = 'PAID';
+    } else if (raw > 0) {
+      derived = 'PARTIALLY PAID';
+    }
+
+    statusSelect.value = derived;
+    this.applyStatusSelectTheme(statusSelect, derived);
+    this.refreshPaymentModalTotals();
+  },
+
+  refreshPaymentModalTotals() {
+    const total = parseFloat(document.getElementById('payment-modal-grand-total').value) || 0;
+    const raw = parseFloat(document.getElementById('pm-amount-received').value);
+    const received = isNaN(raw) ? 0 : Math.min(total, Math.max(0, Math.round(raw * 100) / 100));
+    const balance = Math.max(0, Math.round((total - received) * 100) / 100);
+
+    document.getElementById('pm-display-received').textContent = this.formatINR(received);
+    const balEl = document.getElementById('pm-display-balance');
+    balEl.textContent = this.formatINR(balance);
+    balEl.style.color = balance > 0 ? 'var(--danger)' : 'var(--success)';
+  },
+
+  async savePaymentModal() {
+    const id = document.getElementById('payment-modal-invoice-id').value;
+    const total = parseFloat(document.getElementById('payment-modal-grand-total').value) || 0;
+    const selectedStatus = this.normalizeStatus(document.getElementById('pm-status-select').value);
+    const rawVal = document.getElementById('pm-amount-received').value;
+    let received = parseFloat(rawVal);
+
+    if (selectedStatus === 'PAID') {
+      received = total;
+    } else if (selectedStatus === 'UNPAID') {
+      received = 0;
+    } else {
+      if (isNaN(received) || received < 0) received = 0;
+      if (received > total) received = total;
+    }
+
+    received = Math.round(received * 100) / 100;
+    let finalStatus = 'UNPAID';
+    if (total > 0 && received >= total) {
+      finalStatus = 'PAID';
+    } else if (received > 0) {
+      finalStatus = 'PARTIALLY PAID';
+    }
+
+    const ok = await this.persistInvoicePayment(id, finalStatus, received);
+    if (ok) {
+      this.closePaymentModal();
+    }
+  },
+
+  closePaymentModal() {
+    const modal = document.getElementById('payment-modal');
+    if (modal) modal.classList.remove('open');
+  },
+
+  async persistInvoicePayment(id, status, amountReceived) {
+    let updatedInvoice = null;
+
+    try {
+      const res = await fetch(`/api/invoices/${id}/payment`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: status,
+          amount_received: amountReceived
+        })
+      });
+      if (res.ok) {
+        const result = await res.json();
+        if (result.success && result.data) {
+          updatedInvoice = result.data;
+        }
+      }
+    } catch (err) {
+      // Fall through to localStorage persistence (for static / Vercel deployment)
+    }
+
+    if (!updatedInvoice) {
+      let storedList = [];
+      try {
+        storedList = JSON.parse(localStorage.getItem('eas_invoices')) || [];
+      } catch (e) {}
+
+      // If cachedInvoices has records not yet in localStorage, merge safely
+      if (storedList.length === 0 && (this.cachedInvoices || []).length > 0) {
+        storedList = [...this.cachedInvoices];
+      }
+
+      const idx = storedList.findIndex(i => String(i.id) === String(id));
+      if (idx === -1) {
+        this.showToast('Invoice record not found for payment update.', 'error');
+        return false;
+      }
+
+      const inv = storedList[idx];
+      const total = Math.max(0, Math.round((parseFloat(inv.grand_total) || 0) * 100) / 100);
+      const safeReceived = Math.min(total, Math.max(0, Math.round((parseFloat(amountReceived) || 0) * 100) / 100));
+      const balanceDue = Math.max(0, Math.round((total - safeReceived) * 100) / 100);
+
+      let syncedStatus = 'UNPAID';
+      if (total > 0 && safeReceived >= total) {
+        syncedStatus = 'PAID';
+      } else if (safeReceived > 0) {
+        syncedStatus = 'PARTIALLY PAID';
+      }
+
+      updatedInvoice = {
+        ...inv,
+        amount_received: safeReceived,
+        balance_due: balanceDue,
+        status: syncedStatus,
+        updated_at: new Date().toISOString()
+      };
+      storedList[idx] = updatedInvoice;
+
+      try {
+        localStorage.setItem('eas_invoices', JSON.stringify(storedList));
+      } catch (e) {}
+
+      this.cachedInvoices = storedList;
+      this.filterInvoices();
+      this.renderRecentTable(storedList.slice(0, 5));
+      this.updateDashboardMetricsFromCache();
+    } else {
+      // Sync local cache and refresh live UI from database
+      const cIdx = (this.cachedInvoices || []).findIndex(i => String(i.id) === String(id));
+      if (cIdx !== -1) {
+        this.cachedInvoices[cIdx] = { ...this.cachedInvoices[cIdx], ...updatedInvoice };
+      }
+      await this.loadInvoices();
+      this.filterInvoices();
+    }
+
+    // If preview modal is currently open for this invoice, live-update it immediately
+    const previewOpen = document.getElementById('invoice-modal')?.classList.contains('open');
+    if (previewOpen && this.currentInvoice && String(this.currentInvoice.id) === String(id)) {
+      await this.viewInvoice(id);
+    }
+
+    this.showToast(
+      `Invoice ${updatedInvoice.invoice_number} updated to ${updatedInvoice.status} (Received: ${this.formatINR(updatedInvoice.amount_received)}, Balance: ${this.formatINR(updatedInvoice.balance_due)})`
+    );
+    return true;
   },
 
   formatDate(dateStr) {
@@ -806,6 +1289,13 @@ const app = {
     document.getElementById('calc-discount').value = Number(inv.discount || 0).toFixed(2);
     document.getElementById('calc-amount-received').value = Number(inv.amount_received || 0).toFixed(2);
 
+    const statusSelect = document.getElementById('calc-payment-status');
+    const normStatus = this.normalizeStatus(inv.status);
+    if (statusSelect) {
+      statusSelect.value = normStatus;
+      this.applyStatusSelectTheme(statusSelect, normStatus);
+    }
+
     const tbody = document.getElementById('items-tbody');
     tbody.innerHTML = '';
     if (inv.items && inv.items.length > 0) {
@@ -814,7 +1304,7 @@ const app = {
       this.addItemRow();
     }
 
-    this.recalculateAll();
+    this.recalculateAll({ fromReceivedInput: true });
     this.switchTab('create-view');
     this.showToast(`Loaded invoice ${inv.invoice_number} for editing`);
   },
@@ -958,6 +1448,20 @@ const app = {
       qrImg.src = s.qr_url || '/assets/payment_qr.jpg';
     }
 
+    // Permanent Authorised Signature
+    const sigImg = document.getElementById('inv-preview-signature-img');
+    if (sigImg) {
+      sigImg.src = s.signature_url || '/assets/signature.png';
+    }
+
+    // Balance row color highlight
+    const balEl = document.getElementById('inv-preview-balance');
+    if (balEl && balEl.parentElement) {
+      const isPaidOff = (parseFloat(inv.balance_due) || 0) <= 0;
+      balEl.parentElement.style.backgroundColor = isPaidOff ? '#f0fdf4' : '';
+      balEl.style.color = isPaidOff ? '#047857' : '';
+    }
+
     document.getElementById('invoice-modal').classList.add('open');
   },
 
@@ -970,6 +1474,129 @@ const app = {
 
   printCurrentInvoice() {
     window.print();
+  },
+
+  triggerPdfDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1500);
+  },
+
+  async downloadCurrentInvoicePdf() {
+    if (!this.currentInvoice) {
+      this.showToast('No invoice loaded to download.', 'error');
+      return;
+    }
+    if (!window.InvoicePdfGenerator) {
+      this.printCurrentInvoice();
+      return;
+    }
+    try {
+      const { blob, filename } = await window.InvoicePdfGenerator.generateInvoicePdf(
+        this.currentInvoice,
+        this.settings
+      );
+      this.triggerPdfDownload(blob, filename);
+      this.showToast(`Downloaded ${filename}`);
+    } catch (err) {
+      console.error('PDF generation error:', err);
+      this.showToast('Could not generate PDF file. Opening print dialog instead.', 'error');
+      this.printCurrentInvoice();
+    }
+  },
+
+  async shareInvoiceById(id) {
+    let inv = null;
+    try {
+      const res = await fetch(`/api/invoices/${id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.data) inv = data.data;
+      }
+    } catch (e) {}
+
+    if (!inv) {
+      inv = (this.cachedInvoices || []).find(i => String(i.id) === String(id));
+    }
+    if (!inv) {
+      this.showToast('Could not load invoice for sharing.', 'error');
+      return;
+    }
+    await this.shareCurrentInvoicePdf(inv);
+  },
+
+  async shareCurrentInvoicePdf(invoiceOverride = null) {
+    const inv = invoiceOverride || this.currentInvoice;
+    if (!inv) {
+      this.showToast('No invoice loaded to share.', 'error');
+      return;
+    }
+
+    if (!window.InvoicePdfGenerator) {
+      this.showToast('PDF generator not ready.', 'error');
+      return;
+    }
+
+    const shareBtns = [
+      document.getElementById('btn-share-bill-top'),
+      document.getElementById('btn-share-bill-bottom')
+    ].filter(Boolean);
+
+    shareBtns.forEach(b => { b.disabled = true; });
+
+    try {
+      const { blob, file, filename } = await window.InvoicePdfGenerator.generateInvoicePdf(
+        inv,
+        this.settings
+      );
+
+      const shareData = {
+        files: [file],
+        title: `Invoice ${inv.invoice_number} - Elite Appliance Service`,
+        text: `Invoice ${inv.invoice_number} for ${inv.customer_name} | Total: ${this.formatINR(inv.grand_total)} | Balance Due: ${this.formatINR(inv.balance_due)} (${this.normalizeStatus(inv.status)})`
+      };
+
+      const canNativeFileShare =
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] });
+
+      if (canNativeFileShare) {
+        await navigator.share(shareData);
+        this.showToast(`Invoice ${inv.invoice_number} shared successfully!`);
+      } else {
+        // Clean download fallback when browser does not support native file sharing (e.g., desktop browsers)
+        this.triggerPdfDownload(blob, filename);
+        this.showToast(`Direct sharing not supported on this browser — downloaded ${filename} for manual sharing!`);
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        // User cancelled the native share sheet — not an error
+        return;
+      }
+      console.error('Share Bill error:', err);
+      // Graceful fallback to direct PDF download
+      try {
+        const { blob, filename } = await window.InvoicePdfGenerator.generateInvoicePdf(
+          inv,
+          this.settings
+        );
+        this.triggerPdfDownload(blob, filename);
+        this.showToast(`Native share unavailable — downloaded ${filename} instead!`);
+      } catch (fallbackErr) {
+        this.showToast('Unable to generate invoice PDF.', 'error');
+      }
+    } finally {
+      shareBtns.forEach(b => { b.disabled = false; });
+    }
   },
 
   closeModal() {

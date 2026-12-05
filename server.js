@@ -29,7 +29,7 @@ function sendJSON(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type'
   });
   res.end(JSON.stringify(data));
@@ -69,7 +69,7 @@ const server = http.createServer(async (req, res) => {
   if (method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type'
     });
     return res.end();
@@ -185,6 +185,36 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
+      // 4c. Authorised Signature Upload (Base64 data url)
+      if (pathname === '/api/upload-signature' && method === 'POST') {
+        const body = await parseRequestBody(req);
+        if (!body.image_data) {
+          return sendJSON(res, 400, { success: false, message: 'No signature image data provided' });
+        }
+
+        const matches = body.image_data.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+        if (!matches) {
+          return sendJSON(res, 400, { success: false, message: 'Invalid image format. Base64 data URL required.' });
+        }
+
+        const ext = matches[1] === 'jpeg' ? 'jpg' : (matches[1] === 'svg+xml' ? 'svg' : matches[1]);
+        const buffer = Buffer.from(matches[2], 'base64');
+        const filename = `uploaded_signature.${ext}`;
+        const filePath = path.join(PUBLIC_DIR, 'assets', filename);
+
+        fs.writeFileSync(filePath, buffer);
+
+        const currentSettings = dbManager.getCompanySettings();
+        currentSettings.signature_url = `/assets/${filename}?t=${Date.now()}`;
+        dbManager.updateCompanySettings(currentSettings);
+
+        return sendJSON(res, 200, {
+          success: true,
+          signature_url: currentSettings.signature_url,
+          message: 'Authorised signature saved permanently'
+        });
+      }
+
       // 5. Invoices Collection: GET (Search/List) & POST (Create)
       if (pathname === '/api/invoices') {
         if (method === 'GET') {
@@ -211,6 +241,22 @@ const server = http.createServer(async (req, res) => {
             message: `Invoice ${created.invoice_number} generated successfully`
           });
         }
+      }
+
+      // 6a. Single Invoice Payment Update: PATCH / POST /api/invoices/:id/payment
+      const invoicePaymentMatch = pathname.match(/^\/api\/invoices\/(\d+)\/payment$/);
+      if (invoicePaymentMatch && (method === 'PATCH' || method === 'POST' || method === 'PUT')) {
+        const id = parseInt(invoicePaymentMatch[1], 10);
+        const body = await parseRequestBody(req);
+        const updated = dbManager.updateInvoicePayment(id, body);
+        if (!updated) {
+          return sendJSON(res, 404, { success: false, message: 'Invoice not found' });
+        }
+        return sendJSON(res, 200, {
+          success: true,
+          data: updated,
+          message: `Payment updated to ${updated.status}`
+        });
       }
 
       // 6. Single Invoice Operations: GET, PUT, DELETE
