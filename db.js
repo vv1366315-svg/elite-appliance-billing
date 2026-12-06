@@ -175,21 +175,32 @@ function updateCompanySettings(settings) {
   return getCompanySettings();
 }
 
+const STARTING_BILL_NUMBER = 1000;
+
 function getNextInvoiceNumber() {
   const year = new Date().getFullYear();
+  const prefix = `EAS-${year}-`;
   const stmt = db.prepare(`
-    SELECT invoice_number FROM invoices 
-    WHERE invoice_number GLOB ? 
-    ORDER BY id DESC LIMIT 1
+    SELECT invoice_number FROM invoices
+    WHERE invoice_number LIKE ?
   `);
-  const last = stmt.get(`EAS-${year}-[0-9][0-9][0-9][0-9]`);
-  if (!last || !last.invoice_number) {
-    return `EAS-${year}-0001`;
+  const rows = stmt.all(`${prefix}%`);
+  const pattern = new RegExp(`^EAS-${year}-(\\d+)$`);
+
+  let maxSeq = STARTING_BILL_NUMBER - 1;
+  for (const row of rows) {
+    if (!row || !row.invoice_number) continue;
+    const match = String(row.invoice_number).trim().match(pattern);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!isNaN(num) && num > maxSeq) {
+        maxSeq = num;
+      }
+    }
   }
-  const parts = last.invoice_number.split('-');
-  const seq = parseInt(parts[parts.length - 1], 10);
-  const nextSeq = isNaN(seq) ? 1 : seq + 1;
-  return `EAS-${year}-${String(nextSeq).padStart(4, '0')}`;
+
+  const nextSeq = Math.max(STARTING_BILL_NUMBER, maxSeq + 1);
+  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
 }
 
 function getDashboardStats() {

@@ -123,11 +123,13 @@ assert(parseFloat(stats.totals.total_received) >= 3000.00);
 assert(parseFloat(stats.totals.total_balance_due) >= 1250.00);
 console.log('✔ Dashboard statistics aggregation verified.');
 
-// 7. Test Next Sequential Invoice Number
-console.log('\n[TEST 7] Verifying Next Invoice Number Sequencing...');
+// 7. Test Next Sequential Invoice Number (starts at 1000)
+console.log('\n[TEST 7] Verifying Next Invoice Number Sequencing (starting at 1000)...');
 const nextInv = dbManager.getNextInvoiceNumber();
-assert(/^EAS-\d{4}-\d{4}$/.test(nextInv), `Next number format should match pattern: ${nextInv}`);
-console.log(`✔ Next invoice number generated: ${nextInv}`);
+assert(/^EAS-\d{4}-\d{4,}$/.test(nextInv), `Next number format should match pattern: ${nextInv}`);
+const nextSeqNum = parseInt(nextInv.split('-').pop(), 10);
+assert(nextSeqNum >= 1000, `Bill number must start from 1000 or higher, got ${nextInv}`);
+console.log(`✔ Next invoice number generated: ${nextInv} (starts from 1000)`);
 
 // 8. Test Editable Payment Status, Auto-Synced Amounts & Isolation
 console.log('\n[TEST 8] Verifying Payment Status Transitions, Synchronization & Isolation...');

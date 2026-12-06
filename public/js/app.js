@@ -298,12 +298,15 @@ const app = {
     reader.readAsDataURL(file);
   },
 
-  // --- INVOICE NUMBER GENERATION ---
+  // --- INVOICE NUMBER GENERATION (Starts from 1000) ---
   async fetchNextInvoiceNumber() {
     const invNumInput = document.getElementById('inv-number');
     if (!invNumInput || document.getElementById('editing-invoice-id').value) return;
 
+    const STARTING_BILL_NUMBER = 1000;
     const year = new Date().getFullYear();
+    const prefix = `EAS-${year}-`;
+
     try {
       const res = await fetch('/api/next-invoice-number');
       if (res.ok) {
@@ -315,9 +318,31 @@ const app = {
       }
     } catch (err) {}
 
-    // Fallback based on cached invoices
-    const count = (this.cachedInvoices || []).length + 1;
-    invNumInput.value = `EAS-${year}-${String(count).padStart(4, '0')}`;
+    // Fallback based on cached / localStorage invoices (starts at 1000)
+    let list = Array.isArray(this.cachedInvoices) && this.cachedInvoices.length > 0
+      ? this.cachedInvoices
+      : [];
+    if (list.length === 0) {
+      try {
+        list = JSON.parse(localStorage.getItem('eas_invoices')) || [];
+      } catch (e) {}
+    }
+
+    const pattern = new RegExp(`^EAS-${year}-(\\d+)$`);
+    let maxSeq = STARTING_BILL_NUMBER - 1;
+    list.forEach(inv => {
+      if (!inv || !inv.invoice_number) return;
+      const match = String(inv.invoice_number).trim().match(pattern);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    });
+
+    const nextSeq = Math.max(STARTING_BILL_NUMBER, maxSeq + 1);
+    invNumInput.value = `${prefix}${String(nextSeq).padStart(4, '0')}`;
   },
 
   // --- MANUAL ITEM ENTRY & DYNAMIC ROWS ---
@@ -755,8 +780,8 @@ const app = {
       btn.innerHTML = '<span>💾</span> Save &amp; Generate Invoice';
 
       this.showToast(`Invoice ${savedRecord.invoice_number} saved successfully!`);
-      this.resetForm();
       this.cachedInvoices = storedList;
+      this.resetForm();
       this.renderRecentTable(storedList.slice(0, 5));
       this.renderInvoicesTable(storedList);
       this.updateDashboardMetricsFromCache();
